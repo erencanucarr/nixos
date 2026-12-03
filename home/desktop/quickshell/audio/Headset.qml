@@ -27,7 +27,6 @@ Singleton {
 
     readonly property int idleInterval: 300000
     readonly property int openInterval: 30000
-    readonly property int eventedInterval: 1800000
 
     function watch(on: bool): void {
         root.viewers = Math.max(0, root.viewers + (on ? 1 : -1));
@@ -104,7 +103,7 @@ Singleton {
         id: confirm
 
         interval: 20000
-        onTriggered: root.refresh()
+        onTriggered: root.evented ? batteryFile.reload() : root.refresh()
     }
 
     FileView {
@@ -158,8 +157,8 @@ Singleton {
     }
 
     Timer {
-        interval: root.evented ? root.eventedInterval : root.viewers > 0 ? root.openInterval : root.idleInterval
-        running: true
+        interval: root.viewers > 0 ? root.openInterval : root.idleInterval
+        running: !root.evented
         repeat: true
         triggeredOnStart: true
         onTriggered: root.refresh()
