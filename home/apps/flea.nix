@@ -15,6 +15,7 @@ in
 {
   programs.flea = {
     enable = true;
+    graphite = osConfig.programs.flea.graphite;
 
     theme.colors = {
       accent = c.warm;

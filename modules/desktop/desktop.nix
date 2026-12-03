@@ -24,6 +24,7 @@
   programs.dconf.enable = true;
   programs.flea = {
     enable = true;
+    graphite = true;
     defaultFileManager = true;
     filePicker.enable = true;
   };
