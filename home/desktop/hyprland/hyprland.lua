@@ -185,7 +185,7 @@ key("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), "Ses ve medya: Önce
 
 -------------------------------------------------------------------- startup
 hl.on("hyprland.start", function()
-  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE XCURSOR_THEME XCURSOR_SIZE QT_QPA_PLATFORM NIXOS_OZONE_WL; systemctl --user start vicinae.service app-com.mitchellh.ghostty.service")
+  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE XCURSOR_THEME XCURSOR_SIZE QT_QPA_PLATFORM NIXOS_OZONE_WL; systemctl --user start hyprland-session.target vicinae.service app-com.mitchellh.ghostty.service")
   hl.exec_cmd("qs")
   hl.exec_cmd("hypridle")
   hl.exec_cmd(hypr .. "/bin/sunset")
