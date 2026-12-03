@@ -20,14 +20,17 @@ hl.env("NIXOS_OZONE_WL", "1")
 hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 
 ------------------------------------------------------------------- monitors
-hl.monitor({ output = "HDMI-A-2", mode = "1920x1080@144", position = "0x0", scale = 1 })
-hl.monitor({ output = "HDMI-A-3", mode = "1920x1080@75", position = "1920x0", scale = 1 })
+local samsung = "desc:Samsung Electric Company LS24AG30x"
+local gb = "desc:Media4 Inc GB-2475FF"
+
+hl.monitor({ output = samsung, mode = "1920x1080@144", position = "0x0", scale = 1 })
+hl.monitor({ output = gb, mode = "1920x1080@75", position = "1920x0", scale = 1 })
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 
 for i = 1, 10 do
   hl.workspace_rule({
     workspace = tostring(i),
-    monitor = i <= 5 and "HDMI-A-2" or "HDMI-A-3",
+    monitor = i <= 5 and samsung or gb,
     default = (i == 1 or i == 6),
   })
 end
