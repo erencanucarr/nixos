@@ -41,8 +41,8 @@ Singleton {
     readonly property string cog: String.fromCodePoint(0xF08BB)
     readonly property string down: String.fromCodePoint(0xF0045)
     readonly property string up: String.fromCodePoint(0xF005D)
-    readonly property string wired: String.fromCodePoint(0xF0317)
-    readonly property string wiredOff: String.fromCodePoint(0xF0319)
+    readonly property string wired: String.fromCodePoint(0xF1EB)
+    readonly property string wiredOff: String.fromCodePoint(0xF05AA)
     readonly property string wifiOff: String.fromCodePoint(0xF092E)
     readonly property var wifi: [0xF092F, 0xF091F, 0xF0922, 0xF0925, 0xF0928].map(c => String.fromCodePoint(c))
 }
