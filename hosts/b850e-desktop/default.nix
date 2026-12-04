@@ -8,7 +8,6 @@
     ../../modules/core/dns.nix
     ../../modules/core/tailscale.nix
     ../../modules/desktop/desktop.nix
-    ../../modules/desktop/screenshot.nix
     ../../modules/desktop/clipboard.nix
     ../../modules/apps/discord.nix
     ../../modules/apps/firefox.nix
@@ -16,7 +15,6 @@
     ../../modules/desktop/hyprland.nix
   ];
 
-  ecu.screenshot.enable = true;
   ecu.taildrop.enable = true;
   ecu.clipboard.enable = true;
   services.arctis-chatmix = {

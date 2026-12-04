@@ -1,10 +1,10 @@
-{ osConfig, ... }:
-{
+_: {
   programs.screepy = {
     enable = true;
     settings = {
       folders = {
-        inherit (osConfig.ecu.screenshot.folders) pictures videos;
+        pictures = "Ekran Görüntüleri";
+        videos = "Ekran Kayıtları";
       };
       ocr.languages = [
         "tur"

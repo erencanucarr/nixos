@@ -9,7 +9,6 @@ import qs.common
 import qs.media
 import qs.notif
 import qs.net
-import qs.shot
 import qs.tailscale
 
 PanelWindow {
@@ -94,8 +93,6 @@ PanelWindow {
             verticalCenter: parent.verticalCenter
         }
         spacing: 6
-
-        RecButton {}
 
         Tray {}
 

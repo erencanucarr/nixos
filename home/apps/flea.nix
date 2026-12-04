@@ -8,6 +8,7 @@
 let
   c = theme.colors;
   home = config.home.homeDirectory;
+  shots = config.programs.screepy.settings.folders;
   ansi = lib.listToAttrs (
     lib.imap0 (i: v: lib.nameValuePair "color${toString i}" v) theme.palette.ansi
   );
@@ -62,14 +63,14 @@ in
         label = "Taildrop";
         path = "${home}/Downloads/${osConfig.ecu.taildrop.folder}";
       }
-      ++ lib.optionals osConfig.ecu.screenshot.enable [
+      ++ lib.optionals config.programs.screepy.enable [
         {
-          label = osConfig.ecu.screenshot.folders.pictures;
-          path = "${home}/Pictures/${osConfig.ecu.screenshot.folders.pictures}";
+          label = shots.pictures;
+          path = "${home}/Pictures/${shots.pictures}";
         }
         {
-          label = osConfig.ecu.screenshot.folders.videos;
-          path = "${home}/Videos/${osConfig.ecu.screenshot.folders.videos}";
+          label = shots.videos;
+          path = "${home}/Videos/${shots.videos}";
         }
       ];
 

@@ -10,7 +10,6 @@ import qs.notif
 import qs.osd
 import qs.overview
 import qs.session
-import qs.shot
 import qs.wallpaper
 
 ShellRoot {
