@@ -151,7 +151,28 @@
         "git-hooks": "git-hooks",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs_2",
-        "nixpkgs-unstable": "nixpkgs-unstable"
+        "nixpkgs-unstable": "nixpkgs-unstable",
+        "screepy": "screepy"
+      }
+    },
+    "screepy": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796409564,
+        "narHash": "sha256-s3VTJGJZQlEVOfwkJV/Tqxfd7x27kxcGszuL8wPvv0c=",
+        "owner": "erencanucarr",
+        "repo": "screepy",
+        "rev": "44d9678b41df215f4eb30a4178af5d4e1a6dbf22",
+        "type": "github"
+      },
+      "original": {
+        "owner": "erencanucarr",
+        "repo": "screepy",
+        "type": "github"
       }
     }
   },

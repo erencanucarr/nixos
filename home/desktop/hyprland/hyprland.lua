@@ -109,13 +109,14 @@ hl.layer_rule({
 })
 
 hl.layer_rule({
-  name = "quickshell-shot-noanim",
-  match = { namespace = "quickshell-shot" },
+  name = "screepy-noanim",
+  match = { namespace = "^screepy" },
   no_anim = true,
 })
 
 ------------------------------------------------------------------- keybinds
 local qs = "qs ipc call "
+local shot = "screepy "
 
 local function key(keys, action, description, opts)
   opts = opts or {}
@@ -159,16 +160,18 @@ end
 key(mod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }), "Çalışma alanları: Sonraki")
 key(mod .. " + mouse_up", hl.dsp.focus({ workspace = "e-1" }), "Çalışma alanları: Önceki")
 
-key("Print", hl.dsp.exec_cmd(qs .. "shot open"), "Ekran görüntüsü: Alan, pencere ya da ekran seç")
-key("F8", hl.dsp.exec_cmd(qs .. "shot open"), "Ekran görüntüsü: Alan, pencere ya da ekran seç")
-key(mod .. " + SHIFT + S", hl.dsp.exec_cmd(qs .. "shot open"), "Ekran görüntüsü: Alan, pencere ya da ekran seç")
-key("SHIFT + Print", hl.dsp.exec_cmd(qs .. "shot screen"), "Ekran görüntüsü: Tüm ekran")
-key("CTRL + Print", hl.dsp.exec_cmd(qs .. "shot record"), "Ekran görüntüsü: Video kaydı başlat / durdur")
-key("CTRL + F8", hl.dsp.exec_cmd(qs .. "shot record"), "Ekran görüntüsü: Video kaydı başlat / durdur")
-key("CTRL + SHIFT + Print", hl.dsp.exec_cmd(qs .. "shot gif"), "Ekran görüntüsü: GIF kaydı başlat / durdur")
-key("CTRL + SHIFT + F8", hl.dsp.exec_cmd(qs .. "shot gif"), "Ekran görüntüsü: GIF kaydı başlat / durdur")
-key(mod .. " + SHIFT + T", hl.dsp.exec_cmd(qs .. "shot text"), "Ekran görüntüsü: Ekrandaki yazıyı kopyala (OCR)")
-key(mod .. " + SHIFT + Q", hl.dsp.exec_cmd(qs .. "shot qr"), "Ekran görüntüsü: Ekrandaki QR kodu oku")
+key("Print", hl.dsp.exec_cmd(shot .. "open"), "Ekran görüntüsü: Alan, pencere ya da ekran seç")
+key("F8", hl.dsp.exec_cmd(shot .. "open"), "Ekran görüntüsü: Alan, pencere ya da ekran seç")
+key(mod .. " + SHIFT + S", hl.dsp.exec_cmd(shot .. "open"), "Ekran görüntüsü: Alan, pencere ya da ekran seç")
+key("SHIFT + Print", hl.dsp.exec_cmd(shot .. "screen"), "Ekran görüntüsü: Tüm ekran")
+key("CTRL + Print", hl.dsp.exec_cmd(shot .. "record"), "Ekran görüntüsü: Video kaydı başlat / durdur")
+key("CTRL + F8", hl.dsp.exec_cmd(shot .. "record"), "Ekran görüntüsü: Video kaydı başlat / durdur")
+key("CTRL + SHIFT + Print", hl.dsp.exec_cmd(shot .. "gif"), "Ekran görüntüsü: GIF kaydı başlat / durdur")
+key("CTRL + SHIFT + F8", hl.dsp.exec_cmd(shot .. "gif"), "Ekran görüntüsü: GIF kaydı başlat / durdur")
+key(mod .. " + SHIFT + T", hl.dsp.exec_cmd(shot .. "text"), "Ekran görüntüsü: Ekrandaki yazıyı kopyala (OCR)")
+key(mod .. " + SHIFT + Q", hl.dsp.exec_cmd(shot .. "qr"), "Ekran görüntüsü: Ekrandaki QR kodu oku")
+key("ALT + Print", hl.dsp.exec_cmd(shot .. "scroll"), "Ekran görüntüsü: Kaydırarak uzun ekran görüntüsü")
+key("ALT + F8", hl.dsp.exec_cmd(shot .. "scroll"), "Ekran görüntüsü: Kaydırarak uzun ekran görüntüsü")
 
 key(mod .. " + L", hl.dsp.exec_cmd("loginctl lock-session"), "Oturum: Kilitle")
 key(mod .. " + ESCAPE", hl.dsp.exec_cmd(qs .. "power toggle"), "Oturum: Güç menüsü (barda)")

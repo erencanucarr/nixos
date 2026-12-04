@@ -17,6 +17,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     flea.url = "github:erencanucarr/flea.nix";
+    screepy = {
+      url = "github:erencanucarr/screepy";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -27,6 +31,7 @@
       git-hooks,
       arctis-chatmix,
       flea,
+      screepy,
       ...
     }:
     let
@@ -57,7 +62,10 @@
               home-manager = {
                 useGlobalPkgs = true;
                 useUserPackages = true;
-                sharedModules = [ flea.homeModules.default ];
+                sharedModules = [
+                  flea.homeModules.default
+                  screepy.homeManagerModules.default
+                ];
                 extraSpecialArgs = { inherit unstable theme; };
                 users.can = import ./home/can.nix;
               };

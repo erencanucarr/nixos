@@ -72,5 +72,4 @@ ShellRoot {
     }
 
     Osd {}
-    Shot {}
 }

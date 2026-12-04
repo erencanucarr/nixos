@@ -17,6 +17,7 @@ in
     ./shell
     ./desktop/hyprland.nix
     ./apps/flea.nix
+    ./apps/screepy.nix
     ./apps/vicinae
     ./apps/ghostty.nix
     ./apps/viewers.nix
