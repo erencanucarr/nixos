@@ -30,8 +30,7 @@ Flake-based NixOS configuration with Home Manager.
 │   ├── desktop/
 │   │   ├── desktop.nix       # ly login screen, Flea (file manager and file picker), viewers, theme, fonts
 │   │   ├── hyprland.nix      # Hyprland and its tools
-│   │   ├── clipboard.nix     # ecu-clip: clipboard history with cliphist (ecu.clipboard)
-│   │   └── screenshot.nix    # ecu-shot: screenshots, video, GIF, OCR and QR (ecu.screenshot)
+│   │   └── clipboard.nix     # ecu-clip: clipboard history with cliphist (ecu.clipboard)
 │   └── apps/
 │       ├── discord.nix       # ByeDPI proxy for Discord: Equibop and Firefox (PAC) use it
 │       ├── firefox.nix       # Firefox: theme, uBlock, Bitwarden, privacy settings
@@ -62,10 +61,10 @@ Flake-based NixOS configuration with Home Manager.
     │       ├── overview/     # window overview (mouse thumb button, Super+Tab)
     │       ├── session/      # full-screen power menu (Super+P)
     │       ├── wallpaper/    # the wallpaper on every screen and its picker
-    │       ├── osd/          # volume and mic pop-ups, note reminders
-    │       └── shot/         # screenshot UI (F8): photo, video, GIF, text (OCR), QR; ecu-shot does the work
+    │       └── osd/          # volume and mic pop-ups, note reminders
     └── apps/
         ├── flea.nix          # Flea in graphite colours, Taildrop in its menu
+        ├── screepy.nix       # screenshots, video, GIF, OCR and QR (F8, Print); Turkish folders and OCR
         ├── vicinae/          # launcher on Super+Space and its theme
         ├── equibop/          # Equibop (Discord) theme
         ├── ghostty.nix       # terminal
@@ -75,9 +74,10 @@ Flake-based NixOS configuration with Home Manager.
 ## Options
 
 Own modules keep their switches under `ecu.*`, set per host in `hosts/<host>/default.nix`:
-`ecu.screenshot`, `ecu.taildrop` and `ecu.clipboard` (`days`, `maxItems`, `images`; the panel can override them). The Arctis 7+ ChatMix wheel and battery come from my
-[arctis-chatmix.nix](https://github.com/erencanucarr/arctis-chatmix.nix) flake (`services.arctis-chatmix`), and the
-Flea file manager from [flea.nix](https://github.com/erencanucarr/flea.nix) (`programs.flea`).
+`ecu.taildrop` and `ecu.clipboard` (`days`, `maxItems`, `images`; the panel can override them). The Arctis 7+ ChatMix wheel and battery come from my
+[arctis-chatmix.nix](https://github.com/erencanucarr/arctis-chatmix.nix) flake (`services.arctis-chatmix`), the
+Flea file manager from [flea.nix](https://github.com/erencanucarr/flea.nix) (`programs.flea`), and screenshots from
+[screepy](https://github.com/erencanucarr/screepy) (`programs.screepy`).
 
 ## Thanks
 
