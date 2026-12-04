@@ -11,9 +11,12 @@ PanelWindow {
 
     readonly property int fs: Theme.menuSize
     readonly property int wt: Theme.menuWeight
+    readonly property color accent: Theme.warm
+    readonly property color onAccent: Theme.ground
 
     property string query: ""
     property string category: "all"
+    property string mode: "icons"
     property var menuApp: null
     property point menuAt
 
@@ -42,6 +45,11 @@ PanelWindow {
         return out;
     }
 
+    function kindName(app: var): string {
+        const k = root.kindById[app?.id];
+        return root.kinds.find(x => x[0] === k)?.[1] ?? "Diğer";
+    }
+
     readonly property var running: {
         const out = {};
         for (const t of Hyprland.toplevels.values)
@@ -55,7 +63,7 @@ PanelWindow {
             const k = root.kindById[a.id];
             counts[k] = (counts[k] ?? 0) + 1;
         }
-        const out = [["all", "Tümü", 0xF003B, root.all.length]];
+        const out = [["all", "Tüm Uygulamalar", 0xF003B, root.all.length]];
         for (const k of root.kinds)
             if (counts[k[0]])
                 out.push([k[0], k[1], k[2], counts[k[0]]]);
@@ -64,12 +72,9 @@ PanelWindow {
         return out;
     }
 
-    readonly property string sectionTitle: {
-        if (root.query.trim() !== "")
-            return `ARAMA  ·  ${root.apps.length} SONUÇ`;
-        const s = root.shelf.find(k => k[0] === root.category);
-        return `${(s?.[1] ?? "Tümü").toLocaleUpperCase("tr-TR")}  ·  ${root.apps.length}`;
-    }
+    readonly property bool searching: root.query.trim() !== ""
+
+    readonly property string title: root.searching ? "Arama Sonuçları" : (root.shelf.find(k => k[0] === root.category)?.[1] ?? "Tüm Uygulamalar")
 
     function fold(s: string): string {
         return (s ?? "").toLocaleLowerCase("tr").replace(/ı/g, "i").replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c").replace(/[̀-ͯ]/g, "");
@@ -102,6 +107,40 @@ PanelWindow {
         return root.all.map(a => [a, q.split(/\s+/).reduce((s, w) => Math.min(s, root.rank(a, w)), 100)]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1] || DrawerState.score(y[0].id) - DrawerState.score(x[0].id)).map(x => x[0]);
     }
 
+    function marked(name: string, on: bool): string {
+        const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const words = root.fold(root.query.trim()).split(/\s+/).filter(w => w !== "");
+        const folded = root.fold(name);
+        if (on || !words.length || folded.length !== name.length)
+            return esc(name);
+        const hit = new Array(name.length).fill(false);
+        for (const w of words) {
+            const m = new RegExp(`(^|[\\s\\-_.])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).exec(folded);
+            const at = m ? m.index + m[1].length : folded.indexOf(w);
+            if (at >= 0) {
+                for (let i = 0; i < w.length; i++)
+                    hit[at + i] = true;
+                continue;
+            }
+            let j = 0;
+            for (let i = 0; i < folded.length && j < w.length; i++)
+                if (folded[i] === w[j]) {
+                    hit[i] = true;
+                    j++;
+                }
+        }
+        let out = "";
+        let open = false;
+        for (let i = 0; i < name.length; i++) {
+            if (hit[i] !== open) {
+                out += hit[i] ? `<font color="${root.accent}">` : "</font>";
+                open = hit[i];
+            }
+            out += esc(name[i]);
+        }
+        return open ? out + "</font>" : out;
+    }
+
     readonly property var favourites: {
         const byId = id => root.all.find(a => a.id === id);
         const pinned = DrawerState.pinned.map(byId).filter(a => !!a);
@@ -109,7 +148,9 @@ PanelWindow {
         return pinned.concat(used).slice(0, 6);
     }
 
-    readonly property bool showFavourites: root.query === "" && root.category === "all" && root.favourites.length > 0
+    readonly property var view: root.mode === "list" ? list : grid
+    readonly property var current: root.apps[root.view.currentIndex] ?? null
+    readonly property int openCount: root.apps.filter(a => root.isRunning(a)).length
 
     function keysOf(app: var): var {
         return [app?.id, app?.startupClass, app?.name].filter(k => !!k).map(k => k.toLowerCase().replace(/\.desktop$/, ""));
@@ -148,8 +189,22 @@ PanelWindow {
 
     function stepCategory(by: int): void {
         const i = root.shelf.findIndex(s => s[0] === root.category);
-        root.category = root.shelf[(i + by + root.shelf.length) % root.shelf.length][0];
+        root.pickCategory(root.shelf[(i + by + root.shelf.length) % root.shelf.length][0]);
+    }
+
+    function pickCategory(id: string): void {
+        search.text = "";
+        root.category = id;
         grid.currentIndex = 0;
+        list.currentIndex = 0;
+        grid.positionViewAtBeginning();
+        list.positionViewAtBeginning();
+    }
+
+    function setMode(m: string): void {
+        const i = root.view.currentIndex;
+        root.mode = m;
+        root.view.currentIndex = i;
     }
 
     screen: Quickshell.screens.find(s => s.name === Panels.drawerScreen) ?? Quickshell.screens[0]
@@ -164,7 +219,7 @@ PanelWindow {
         left: true
         right: true
     }
-    color: Qt.alpha(Theme.ground, 0.6)
+    color: Qt.alpha(Theme.ground, 0.45)
 
     property bool shown: false
 
@@ -179,26 +234,47 @@ PanelWindow {
         onClicked: Panels.drawerOpen = false
     }
 
-    Surface {
+    Item {
         id: panel
 
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: root.shown ? 0 : 10
-        width: Math.min(parent.width - 160, 920)
-        height: Math.min(parent.height - 140, 660)
+        width: Math.min(parent.width - 160, 940)
+        height: Math.min(parent.height - 140, 620)
         opacity: root.shown ? 1 : 0
+        scale: root.shown ? 1 : 0.97
 
         Behavior on opacity {
             NumberAnimation {
-                duration: 200
+                duration: 160
                 easing.type: Easing.OutCubic
             }
         }
-        Behavior on anchors.verticalCenterOffset {
+        Behavior on scale {
             NumberAnimation {
                 duration: 240
-                easing.type: Easing.OutCubic
+                easing.type: Easing.OutQuint
             }
+        }
+
+        Repeater {
+            model: 4
+
+            Rectangle {
+                required property int index
+                anchors.fill: parent
+                anchors.margins: -(index + 1) * 5
+                anchors.topMargin: -(index + 1) * 3
+                radius: 14 + (index + 1) * 5
+                color: "transparent"
+                border.width: 6
+                border.color: Qt.alpha("#000000", 0.07 - index * 0.015)
+            }
+        }
+
+        Surface {
+            id: frame
+            anchors.fill: parent
+            radius: 14
         }
 
         MouseArea {
@@ -207,249 +283,133 @@ PanelWindow {
             onClicked: root.menuApp = null
         }
 
-        Rectangle {
-            id: searchBox
-
-            anchors {
-                top: parent.top
-                left: parent.left
-                right: parent.right
-                margins: 14
-            }
-            height: 52
-            radius: Theme.radiusLg
-            color: Theme.ground
-            border.width: 1
-            border.color: search.activeFocus ? Theme.rule : Theme.edge
-
-            Tile {
-                id: searchIcon
-                anchors {
-                    left: parent.left
-                    leftMargin: 8
-                    verticalCenter: parent.verticalCenter
-                }
-                implicitWidth: 36
-                implicitHeight: 36
-                glyph: Glyph.search
-                glyphSize: 16
-                tone: search.text !== "" ? Theme.bright : Theme.dim
-            }
-
-            TextInput {
-                id: search
-
-                anchors {
-                    left: searchIcon.right
-                    leftMargin: 12
-                    right: count.left
-                    rightMargin: 12
-                    verticalCenter: parent.verticalCenter
-                }
-                color: Theme.bright
-                selectionColor: Theme.text
-                selectedTextColor: Theme.ground
-                font.family: "Inter Variable"
-                font.variableAxes: ({
-                        wght: root.wt
-                    })
-                font.pixelSize: root.fs + 2
-                clip: true
-
-                onTextChanged: {
-                    root.query = text;
-                    root.menuApp = null;
-                    grid.currentIndex = 0;
-                }
-
-                Keys.onPressed: e => {
-                    if (e.modifiers & Qt.AltModifier && e.key >= Qt.Key_1 && e.key <= Qt.Key_6) {
-                        root.launch(root.favourites[e.key - Qt.Key_1], false);
-                    } else if (e.key === Qt.Key_Escape) {
-                        if (root.menuApp)
-                            root.menuApp = null;
-                        else if (search.text)
-                            search.text = "";
-                        else
-                            Panels.drawerOpen = false;
-                    } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                        root.launch(root.apps[grid.currentIndex], (e.modifiers & Qt.ControlModifier) !== 0);
-                    } else if (e.key === Qt.Key_Tab) {
-                        root.stepCategory(1);
-                    } else if (e.key === Qt.Key_Backtab) {
-                        root.stepCategory(-1);
-                    } else if (e.key === Qt.Key_Left) {
-                        grid.moveCurrentIndexLeft();
-                    } else if (e.key === Qt.Key_Right) {
-                        grid.moveCurrentIndexRight();
-                    } else if (e.key === Qt.Key_Up) {
-                        grid.moveCurrentIndexUp();
-                    } else if (e.key === Qt.Key_Down) {
-                        grid.moveCurrentIndexDown();
-                    } else
-                        return;
-                    e.accepted = true;
-                }
-
-                BarText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: search.text === ""
-                    text: "Uygulama ara"
-                    font.pixelSize: root.fs + 2
-                    weight: root.wt
-                    color: Theme.dim
-                }
-            }
-
-            Tag {
-                id: count
-                anchors {
-                    right: parent.right
-                    rightMargin: 12
-                    verticalCenter: parent.verticalCenter
-                }
-                text: `${root.apps.length} uygulama`
-                tone: Theme.dim
-            }
-        }
-
-        ColumnLayout {
+        Item {
             id: side
 
             anchors {
-                top: searchBox.bottom
-                topMargin: 12
+                top: parent.top
                 bottom: parent.bottom
-                bottomMargin: 14
                 left: parent.left
-                leftMargin: 14
+                margins: 1
             }
-            width: 196
-            spacing: 8
+            width: 214
 
-            Card {
-                padding: 6
-                spacing: 2
+            Item {
+                anchors.fill: parent
+                clip: true
 
-                Repeater {
-                    model: root.shelf
-
-                    delegate: Rectangle {
-                        id: kind
-
-                        required property var modelData
-                        readonly property bool on: root.category === modelData[0] && root.query === ""
-
-                        Layout.fillWidth: true
-                        implicitHeight: 38
-                        radius: Theme.radius + 1
-                        color: kind.on ? Theme.selRaised : kindMa.containsMouse ? Theme.hoverRaised : "transparent"
-                        border.width: kind.on ? 1 : 0
-                        border.color: Theme.edge
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: Theme.anim
-                            }
-                        }
-
-                        RowLayout {
-                            anchors {
-                                fill: parent
-                                leftMargin: 6
-                                rightMargin: 8
-                            }
-                            spacing: 10
-
-                            Rectangle {
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                radius: Theme.radius
-                                color: kind.on ? Theme.hoverRaised : "transparent"
-
-                                BarText {
-                                    anchors.centerIn: parent
-                                    text: String.fromCodePoint(kind.modelData[2])
-                                    font.pixelSize: root.fs + 1
-                                    color: kind.on ? Theme.bright : Theme.dim
-                                }
-                            }
-
-                            BarText {
-                                Layout.fillWidth: true
-                                text: kind.modelData[1]
-                                elide: Text.ElideRight
-                                font.pixelSize: root.fs - 1
-                                weight: kind.on ? 650 : root.wt
-                                color: kind.on ? Theme.bright : Theme.text
-                            }
-
-                            BarText {
-                                text: kind.modelData[3]
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: root.fs - 4
-                                color: kind.on ? Theme.text : Theme.dim
-                            }
-                        }
-
-                        MouseArea {
-                            id: kindMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                search.text = "";
-                                root.category = kind.modelData[0];
-                                grid.currentIndex = 0;
-                                search.forceActiveFocus();
-                            }
-                        }
-                    }
+                Rectangle {
+                    width: parent.width + radius
+                    height: parent.height
+                    radius: 13
+                    color: Qt.alpha(Theme.ground, 0.42)
                 }
             }
 
-            Item {
-                Layout.fillHeight: true
+            Rectangle {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1
+                color: Theme.edge
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 6
-                spacing: 5
+            Rectangle {
+                id: closeDot
+                anchors {
+                    left: parent.left
+                    top: parent.top
+                    leftMargin: 18
+                    topMargin: 19
+                }
+                width: 13
+                height: 13
+                radius: 6.5
+                color: closeMa.containsMouse ? Theme.hot : Theme.selRaised
+                border.width: 1
+                border.color: Qt.alpha("#000000", 0.25)
 
-                Repeater {
-                    model: [["↹", "kategori değiştir"], ["↵", "aç"], ["Ctrl ↵", "yeni pencere"], ["Alt 1–6", "sık kullanılan"], ["Sağ tık", "seçenekler"]]
+                BarText {
+                    anchors.centerIn: parent
+                    visible: closeMa.containsMouse
+                    text: Glyph.close
+                    font.pixelSize: 9
+                    color: Qt.alpha("#000000", 0.6)
+                }
 
-                    delegate: RowLayout {
-                        id: hint
+                MouseArea {
+                    id: closeMa
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    onClicked: Panels.drawerOpen = false
+                }
+            }
 
-                        required property var modelData
+            Flickable {
+                anchors {
+                    top: closeDot.bottom
+                    topMargin: 18
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                    leftMargin: 10
+                    rightMargin: 10
+                    bottomMargin: 10
+                }
+                contentHeight: sideCol.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
 
-                        spacing: 8
+                ColumnLayout {
+                    id: sideCol
+                    width: parent.width
+                    spacing: 1
 
-                        Rectangle {
-                            implicitWidth: Math.max(22, keyText.implicitWidth + 10)
-                            implicitHeight: 18
-                            radius: 4
-                            color: Theme.hoverRaised
-                            border.width: 1
-                            border.color: Theme.edge
+                    SideHeader {
+                        visible: root.favourites.length > 0
+                        text: "Sık Kullanılanlar"
+                    }
 
-                            BarText {
-                                id: keyText
-                                anchors.centerIn: parent
-                                text: hint.modelData[0]
-                                font.pixelSize: 9
-                                weight: 650
-                                color: Theme.text
+                    Repeater {
+                        model: root.favourites
+
+                        delegate: SideRow {
+                            required property var modelData
+                            required property int index
+
+                            icon: root.iconOf(modelData)
+                            label: modelData?.name ?? ""
+                            trail: `⌥${index + 1}`
+                            dot: root.isRunning(modelData)
+                            onClicked: e => {
+                                if (e.button === Qt.RightButton)
+                                    root.openMenu(modelData, mapToItem(null, e.x, e.y));
+                                else
+                                    root.launch(modelData, e.button === Qt.MiddleButton);
                             }
                         }
+                    }
 
-                        BarText {
-                            text: hint.modelData[1]
-                            font.pixelSize: root.fs - 4
-                            weight: root.wt
-                            color: Theme.dim
+                    SideHeader {
+                        Layout.topMargin: root.favourites.length > 0 ? 14 : 0
+                        text: "Kategoriler"
+                    }
+
+                    Repeater {
+                        model: root.shelf
+
+                        delegate: SideRow {
+                            required property var modelData
+
+                            glyph: String.fromCodePoint(modelData[2])
+                            label: modelData[1]
+                            trail: String(modelData[3])
+                            on: !root.searching && root.category === modelData[0]
+                            onClicked: {
+                                root.pickCategory(modelData[0]);
+                                search.forceActiveFocus();
+                            }
                         }
                     }
                 }
@@ -457,231 +417,475 @@ PanelWindow {
         }
 
         Item {
-            id: content
+            id: toolbar
 
             anchors {
-                top: searchBox.bottom
-                topMargin: 12
+                top: parent.top
                 left: side.right
-                leftMargin: 12
                 right: parent.right
-                rightMargin: 14
-                bottom: parent.bottom
-                bottomMargin: 14
+            }
+            height: 52
+
+            Column {
+                anchors {
+                    left: parent.left
+                    leftMargin: 20
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: 0
+
+                BarText {
+                    text: root.title
+                    font.pixelSize: root.fs + 1
+                    weight: 680
+                    color: Theme.bright
+                }
             }
 
-            Card {
-                id: favs
-
-                visible: root.showFavourites
+            Row {
                 anchors {
-                    top: parent.top
-                    left: parent.left
-                    right: parent.right
+                    right: searchField.left
+                    rightMargin: 10
+                    verticalCenter: parent.verticalCenter
                 }
-                padding: 10
-                spacing: 8
+                spacing: 0
 
-                Caption {
-                    Layout.leftMargin: 2
-                    text: "SIK KULLANILANLAR"
-                }
+                Rectangle {
+                    width: 64
+                    height: 26
+                    radius: 7
+                    color: Theme.hoverRaised
+                    border.width: 1
+                    border.color: Theme.edge
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
+                    Rectangle {
+                        x: root.mode === "icons" ? 2 : parent.width / 2
+                        y: 2
+                        width: parent.width / 2 - 2
+                        height: parent.height - 4
+                        radius: 5
+                        color: Theme.selRaised
+                        border.width: 1
+                        border.color: Qt.alpha(Theme.bright, 0.08)
 
-                    Repeater {
-                        model: root.favourites
-
-                        delegate: Rectangle {
-                            id: fav
-
-                            required property var modelData
-                            required property int index
-                            readonly property string icon: root.iconOf(fav.modelData)
-                            readonly property bool running: root.isRunning(fav.modelData)
-
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            implicitHeight: 92
-                            radius: Theme.radius + 2
-                            color: favMa.containsMouse ? Theme.selRaised : Theme.hoverRaised
-                            border.width: 1
-                            border.color: Theme.edge
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Theme.anim
-                                }
+                        Behavior on x {
+                            NumberAnimation {
+                                duration: 160
+                                easing.type: Easing.OutCubic
                             }
+                        }
+                    }
 
-                            IconImage {
-                                id: favIcon
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.top: parent.top
-                                anchors.topMargin: 12
-                                implicitSize: 38
-                                source: fav.icon
-                                scale: favMa.pressed ? 0.92 : favMa.containsMouse ? 1.06 : 1
+                    Row {
+                        anchors.fill: parent
 
-                                Behavior on scale {
-                                    NumberAnimation {
-                                        duration: 140
-                                        easing.type: Easing.OutCubic
+                        Repeater {
+                            model: [["icons", 0xF0570], ["list", 0xF0279]]
+
+                            Item {
+                                required property var modelData
+                                width: 32
+                                height: 26
+
+                                BarText {
+                                    anchors.centerIn: parent
+                                    text: String.fromCodePoint(parent.modelData[1])
+                                    font.pixelSize: 14
+                                    color: root.mode === parent.modelData[0] ? Theme.bright : Theme.dim
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.setMode(parent.modelData[0]);
+                                        search.forceActiveFocus();
                                     }
                                 }
                             }
-
-                            BarText {
-                                anchors.top: favIcon.bottom
-                                anchors.topMargin: 7
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: 6
-                                anchors.rightMargin: 6
-                                horizontalAlignment: Text.AlignHCenter
-                                text: fav.modelData?.name ?? ""
-                                elide: Text.ElideRight
-                                font.pixelSize: root.fs - 3
-                                weight: 600
-                                color: Theme.text
-                            }
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.margins: 6
-                                width: altText.implicitWidth + 8
-                                height: 15
-                                radius: 4
-                                color: "transparent"
-                                border.width: 1
-                                border.color: Theme.edge
-
-                                BarText {
-                                    id: altText
-                                    anchors.centerIn: parent
-                                    text: `Alt ${fav.index + 1}`
-                                    font.pixelSize: 8
-                                    weight: 650
-                                    color: Theme.dim
-                                }
-                            }
-
-                            Rectangle {
-                                visible: fav.running
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 9
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: Theme.green
-                            }
-
-                            BarText {
-                                visible: DrawerState.isPinned(fav.modelData?.id ?? "") && !fav.running
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.topMargin: 5
-                                anchors.rightMargin: 7
-                                text: Glyph.pin
-                                font.pixelSize: root.fs - 4
-                                color: Theme.dim
-                            }
-
-                            MouseArea {
-                                id: favMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: e => {
-                                    if (e.button === Qt.RightButton)
-                                        root.openMenu(fav.modelData, mapToItem(null, e.x, e.y));
-                                    else
-                                        root.launch(fav.modelData, e.button === Qt.MiddleButton);
-                                }
-                            }
-                        }
-                    }
-
-                    Repeater {
-                        model: Math.max(0, 6 - root.favourites.length)
-
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
                         }
                     }
                 }
             }
 
-            Caption {
-                id: section
+            Rectangle {
+                id: searchField
+
                 anchors {
-                    top: root.showFavourites ? favs.bottom : parent.top
-                    topMargin: root.showFavourites ? 14 : 4
-                    left: parent.left
-                    leftMargin: 4
+                    right: parent.right
+                    rightMargin: 14
+                    verticalCenter: parent.verticalCenter
                 }
-                text: root.sectionTitle
+                width: 230
+                height: 28
+                radius: 8
+                color: Theme.ground
+                border.width: search.activeFocus ? 2 : 1
+                border.color: search.activeFocus ? Qt.alpha(root.accent, 0.55) : Theme.edge
+
+                BarText {
+                    id: lens
+                    anchors {
+                        left: parent.left
+                        leftMargin: 9
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: Glyph.search
+                    font.pixelSize: 13
+                    color: Theme.dim
+                }
+
+                TextInput {
+                    id: search
+
+                    anchors {
+                        left: lens.right
+                        leftMargin: 6
+                        right: clear.left
+                        rightMargin: 4
+                        verticalCenter: parent.verticalCenter
+                    }
+                    color: Theme.bright
+                    selectionColor: Qt.alpha(root.accent, 0.5)
+                    selectedTextColor: Theme.bright
+                    font.family: "Inter Variable"
+                    font.variableAxes: ({
+                            wght: 480
+                        })
+                    font.pixelSize: root.fs - 1
+                    clip: true
+
+                    onTextChanged: {
+                        root.query = text;
+                        root.menuApp = null;
+                        grid.currentIndex = 0;
+                        list.currentIndex = 0;
+                    }
+
+                    Keys.onPressed: e => {
+                        if (e.modifiers & Qt.AltModifier && e.key >= Qt.Key_1 && e.key <= Qt.Key_6) {
+                            root.launch(root.favourites[e.key - Qt.Key_1], false);
+                        } else if (e.modifiers & Qt.ControlModifier && e.key === Qt.Key_1) {
+                            root.setMode("icons");
+                        } else if (e.modifiers & Qt.ControlModifier && e.key === Qt.Key_2) {
+                            root.setMode("list");
+                        } else if (e.key === Qt.Key_Escape) {
+                            if (root.menuApp)
+                                root.menuApp = null;
+                            else if (search.text)
+                                search.text = "";
+                            else
+                                Panels.drawerOpen = false;
+                        } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                            root.launch(root.current, (e.modifiers & Qt.ControlModifier) !== 0);
+                        } else if (e.key === Qt.Key_Menu) {
+                            const it = root.view.currentItem;
+                            if (it)
+                                root.openMenu(root.current, it.mapToItem(null, it.width / 2, it.height / 2));
+                        } else if (e.key === Qt.Key_Tab) {
+                            root.stepCategory(1);
+                        } else if (e.key === Qt.Key_Backtab) {
+                            root.stepCategory(-1);
+                        } else if (e.key === Qt.Key_Left && root.mode === "icons") {
+                            grid.moveCurrentIndexLeft();
+                        } else if (e.key === Qt.Key_Right && root.mode === "icons") {
+                            grid.moveCurrentIndexRight();
+                        } else if (e.key === Qt.Key_Up) {
+                            if (root.mode === "list")
+                                list.decrementCurrentIndex();
+                            else
+                                grid.moveCurrentIndexUp();
+                        } else if (e.key === Qt.Key_Down) {
+                            if (root.mode === "list")
+                                list.incrementCurrentIndex();
+                            else
+                                grid.moveCurrentIndexDown();
+                        } else
+                            return;
+                        e.accepted = true;
+                    }
+
+                    BarText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: search.text === ""
+                        text: "Ara"
+                        font.pixelSize: root.fs - 1
+                        weight: 450
+                        color: Theme.dim
+                    }
+                }
+
+                Rectangle {
+                    id: clear
+                    anchors {
+                        right: parent.right
+                        rightMargin: 7
+                        verticalCenter: parent.verticalCenter
+                    }
+                    visible: search.text !== ""
+                    width: visible ? 15 : 0
+                    height: 15
+                    radius: 7.5
+                    color: Theme.dim
+
+                    BarText {
+                        anchors.centerIn: parent
+                        text: Glyph.close
+                        font.pixelSize: 9
+                        color: Theme.ground
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            search.text = "";
+                            search.forceActiveFocus();
+                        }
+                    }
+                }
             }
 
-            GridView {
-                id: grid
-
+            Rectangle {
                 anchors {
-                    top: section.bottom
-                    topMargin: 8
                     left: parent.left
                     right: parent.right
                     bottom: parent.bottom
                 }
-                clip: true
-                model: root.apps
-                cellWidth: Math.floor(width / 5)
-                cellHeight: 120
+                height: 1
+                color: Theme.edge
+            }
+        }
+
+        Item {
+            id: content
+
+            anchors {
+                top: toolbar.bottom
+                left: side.right
+                right: parent.right
+                bottom: status.top
+            }
+            clip: true
+
+            GridView {
+                id: grid
+
+                visible: root.mode === "icons"
+                anchors.fill: parent
+                anchors.margins: 12
+                model: root.mode === "icons" ? root.apps : []
+                cellWidth: Math.floor(width / 6)
+                cellHeight: 112
                 boundsBehavior: Flickable.StopAtBounds
+                currentIndex: 0
                 highlightFollowsCurrentItem: false
 
-                delegate: AppCell {
+                highlight: Rectangle {
+                    x: (grid.currentItem?.x ?? 0) + (grid.cellWidth - width) / 2
+                    y: (grid.currentItem?.y ?? 0) + 4
+                    width: 66
+                    height: 66
+                    radius: 10
+                    color: Qt.alpha(Theme.bright, 0.09)
+                    border.width: 1
+                    border.color: Qt.alpha(Theme.bright, 0.06)
+                    visible: grid.count > 0
+
+                    Behavior on x {
+                        NumberAnimation {
+                            duration: 170
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on y {
+                        NumberAnimation {
+                            duration: 170
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                delegate: IconCell {
                     required property var modelData
                     required property int index
 
                     app: modelData
+                    cellIndex: index
                     width: grid.cellWidth
                     height: grid.cellHeight
                     current: grid.currentIndex === index
                 }
             }
 
+            Item {
+                visible: root.mode === "list"
+                anchors.fill: parent
+
+                Item {
+                    id: cols
+                    anchors {
+                        top: parent.top
+                        left: parent.left
+                        right: parent.right
+                    }
+                    height: 28
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+
+                        ColHead {
+                            width: (cols.width - 14) * 0.5
+                            text: "Ad"
+                            sorted: true
+                        }
+                        ColHead {
+                            width: (cols.width - 14) * 0.3
+                            text: "Tür"
+                        }
+                        ColHead {
+                            width: (cols.width - 14) * 0.2
+                            text: "Durum"
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 1
+                        color: Theme.edge
+                    }
+                }
+
+                ListView {
+                    id: list
+
+                    anchors {
+                        top: cols.bottom
+                        topMargin: 4
+                        left: parent.left
+                        right: parent.right
+                        bottom: parent.bottom
+                        leftMargin: 8
+                        rightMargin: 8
+                    }
+                    clip: true
+                    model: root.mode === "list" ? root.apps : []
+                    boundsBehavior: Flickable.StopAtBounds
+                    currentIndex: 0
+                    highlightFollowsCurrentItem: false
+
+                    highlight: Rectangle {
+                        x: 0
+                        y: list.currentItem?.y ?? 0
+                        width: list.width
+                        height: 28
+                        radius: 6
+                        color: root.accent
+                        visible: list.count > 0
+
+                        Behavior on y {
+                            NumberAnimation {
+                                duration: 140
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                    }
+
+                    delegate: ListRow {
+                        required property var modelData
+                        required property int index
+
+                        app: modelData
+                        rowIndex: index
+                        width: list.width
+                        current: list.currentIndex === index
+                    }
+                }
+            }
+
             Column {
-                anchors.centerIn: grid
+                anchors.centerIn: parent
                 visible: root.apps.length === 0
                 spacing: 8
 
-                Tile {
+                BarText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    glyph: Glyph.search
-                    tone: Theme.dim
+                    text: Glyph.search
+                    font.pixelSize: 30
+                    color: Qt.alpha(Theme.dim, 0.6)
                 }
 
                 BarText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Sonuç yok"
-                    font.pixelSize: root.fs
-                    weight: 600
+                    text: "Sonuç Yok"
+                    font.pixelSize: root.fs + 1
+                    weight: 650
                     color: Theme.text
                 }
 
                 BarText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: `"${root.query.trim()}" ile eşleşen uygulama bulunamadı`
+                    text: `“${root.query.trim()}” ile eşleşen uygulama bulunamadı.`
                     font.pixelSize: root.fs - 3
                     weight: root.wt
                     color: Theme.dim
+                }
+            }
+        }
+
+        Item {
+            id: status
+
+            anchors {
+                left: side.right
+                right: parent.right
+                bottom: parent.bottom
+            }
+            height: 30
+
+            Rectangle {
+                anchors.top: parent.top
+                width: parent.width
+                height: 1
+                color: Theme.edge
+            }
+
+            BarText {
+                anchors.centerIn: parent
+                text: `${root.apps.length} uygulama` + (root.openCount ? `, ${root.openCount} açık` : "")
+                font.pixelSize: root.fs - 4
+                weight: 520
+                color: Theme.dim
+            }
+
+            Row {
+                anchors {
+                    right: parent.right
+                    rightMargin: 14
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: 12
+
+                BarText {
+                    text: "↵ Aç"
+                    font.pixelSize: root.fs - 4
+                    weight: 520
+                    color: Qt.alpha(Theme.dim, 0.8)
+                }
+                BarText {
+                    text: "⌃↵ Yeni pencere"
+                    font.pixelSize: root.fs - 4
+                    weight: 520
+                    color: Qt.alpha(Theme.dim, 0.8)
+                }
+                BarText {
+                    text: "⌃1 ⌃2 Görünüm"
+                    font.pixelSize: root.fs - 4
+                    weight: 520
+                    color: Qt.alpha(Theme.dim, 0.8)
                 }
             }
         }
@@ -694,14 +898,14 @@ PanelWindow {
             readonly property point at: panel.mapFromItem(null, root.menuAt.x, root.menuAt.y)
 
             visible: !!app
-            x: Math.min(at.x, panel.width - width - 8)
-            y: Math.min(at.y, panel.height - height - 8)
-            width: 250
-            height: menuBody.implicitHeight + 20
-            radius: Theme.radiusLg
-            color: Theme.raised
+            x: Math.max(6, Math.min(at.x, panel.width - width - 6))
+            y: Math.max(6, Math.min(at.y, panel.height - height - 6))
+            width: 236
+            height: menuBody.implicitHeight + 10
+            radius: 9
+            color: Qt.lighter(Theme.raised, 1.12)
             border.width: 1
-            border.color: Theme.edge
+            border.color: Qt.alpha(Theme.bright, 0.12)
             z: 10
 
             MouseArea {
@@ -715,62 +919,28 @@ PanelWindow {
                     left: parent.left
                     right: parent.right
                     top: parent.top
-                    margins: 10
+                    margins: 5
                 }
-                spacing: 2
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.bottomMargin: 6
-                    spacing: 10
-
-                    IconImage {
-                        implicitSize: 28
-                        source: root.iconOf(menu.app)
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 1
-
-                        BarText {
-                            Layout.fillWidth: true
-                            text: menu.app?.name ?? ""
-                            elide: Text.ElideRight
-                            font.pixelSize: root.fs - 1
-                            weight: 650
-                            color: Theme.bright
-                        }
-
-                        BarText {
-                            Layout.fillWidth: true
-                            visible: text !== ""
-                            text: root.subtitleOf(menu.app)
-                            elide: Text.ElideRight
-                            font.pixelSize: root.fs - 4
-                            weight: root.wt
-                            color: Theme.dim
-                        }
-                    }
-                }
-
-                Rule {
-                    Layout.bottomMargin: 4
-                }
+                spacing: 0
 
                 MenuRow {
-                    glyph: DrawerState.isPinned(menu.app?.id ?? "") ? Glyph.pinOff : Glyph.pin
-                    label: DrawerState.isPinned(menu.app?.id ?? "") ? "Sabitlemeyi kaldır" : "Sık kullanılanlara sabitle"
+                    label: root.isRunning(menu.app) ? "Yeni Pencere Aç" : "Aç"
+                    keys: "⌃↵"
+                    onClicked: root.launch(menu.app, true)
+                }
+
+                MenuSep {}
+
+                MenuRow {
+                    label: DrawerState.isPinned(menu.app?.id ?? "") ? "Sık Kullanılanlardan Kaldır" : "Sık Kullanılanlara Ekle"
                     onClicked: {
                         DrawerState.togglePin(menu.app.id);
                         root.menuApp = null;
                     }
                 }
 
-                MenuRow {
-                    glyph: String.fromCodePoint(0xF0415)
-                    label: root.isRunning(menu.app) ? "Yeni pencere aç" : "Aç"
-                    onClicked: root.launch(menu.app, true)
+                MenuSep {
+                    visible: menu.actions.length > 0
                 }
 
                 Repeater {
@@ -779,7 +949,6 @@ PanelWindow {
                     delegate: MenuRow {
                         required property var modelData
 
-                        glyph: Glyph.chevronRight
                         label: modelData.name
                         onClicked: {
                             modelData.execute();
@@ -792,76 +961,193 @@ PanelWindow {
         }
     }
 
-    component MenuRow: Rectangle {
-        id: mrow
+    component SideHeader: BarText {
+        Layout.leftMargin: 8
+        Layout.bottomMargin: 3
+        font.pixelSize: root.fs - 4
+        weight: 650
+        color: Qt.alpha(Theme.dim, 0.85)
+    }
 
+    component SideRow: Rectangle {
+        id: srow
+
+        property string icon
         property string glyph
         required property string label
-        signal clicked
+        property string trail
+        property bool on: false
+        property bool dot: false
+        signal clicked(var e)
 
         Layout.fillWidth: true
-        implicitHeight: 32
-        radius: Theme.radius
-        color: mrowMa.containsMouse ? Theme.hoverRaised : "transparent"
+        implicitHeight: 28
+        radius: 6
+        color: srow.on ? Theme.selRaised : srowMa.containsMouse ? Theme.hoverRaised : Qt.alpha(Theme.hoverRaised, 0)
 
-        BarText {
-            id: mrowGlyph
+        Behavior on color {
+            ColorAnimation {
+                duration: 140
+            }
+        }
+
+        IconImage {
+            id: srowIcon
+            visible: srow.icon !== ""
             anchors.left: parent.left
             anchors.leftMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            width: 18
-            horizontalAlignment: Text.AlignHCenter
-            text: mrow.glyph
-            font.pixelSize: root.fs
-            color: mrowMa.containsMouse ? Theme.bright : Theme.dim
+            implicitSize: 16
+            source: srow.icon
         }
 
         BarText {
-            anchors.left: mrowGlyph.right
-            anchors.leftMargin: 10
+            id: srowGlyph
+            visible: srow.icon === ""
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16
+            horizontalAlignment: Text.AlignHCenter
+            text: srow.glyph
+            font.pixelSize: root.fs - 1
+            color: srow.on ? root.accent : Qt.alpha(root.accent, 0.75)
+        }
+
+        BarText {
+            anchors.left: parent.left
+            anchors.leftMargin: 32
+            anchors.right: srowTrail.left
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            text: srow.label
+            elide: Text.ElideRight
+            font.pixelSize: root.fs - 2
+            weight: srow.on ? 600 : 500
+            color: srow.on ? Theme.bright : Theme.text
+        }
+
+        Rectangle {
+            visible: srow.dot
+            anchors.right: srowTrail.left
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 5
+            height: 5
+            radius: 2.5
+            color: Theme.green
+        }
+
+        BarText {
+            id: srowTrail
             anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: srow.trail
+            font.pixelSize: root.fs - 4
+            weight: 500
+            color: Qt.alpha(Theme.dim, srowMa.containsMouse || srow.on ? 1 : 0.6)
+        }
+
+        MouseArea {
+            id: srowMa
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            onClicked: e => srow.clicked(e)
+        }
+    }
+
+    component ColHead: Item {
+        id: ch
+
+        property string text
+        property bool sorted: false
+
+        height: 28
+
+        BarText {
+            anchors.left: parent.left
+            anchors.leftMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: ch.text + (ch.sorted ? "  ⌃" : "")
+            font.pixelSize: root.fs - 4
+            weight: 600
+            color: Theme.dim
+        }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 1
+            height: 14
+            visible: ch.x > 0
+            color: Theme.edge
+        }
+    }
+
+    component MenuSep: Rectangle {
+        Layout.fillWidth: true
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        Layout.topMargin: 4
+        Layout.bottomMargin: 4
+        implicitHeight: 1
+        color: Qt.alpha(Theme.bright, 0.1)
+    }
+
+    component MenuRow: Rectangle {
+        id: mrow
+
+        required property string label
+        property string keys
+        signal clicked
+
+        Layout.fillWidth: true
+        implicitHeight: 24
+        radius: 5
+        color: mrowMa.containsMouse ? root.accent : "transparent"
+
+        BarText {
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.right: mrowKeys.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: mrow.label
             elide: Text.ElideRight
             font.pixelSize: root.fs - 2
-            weight: root.wt
-            color: mrowMa.containsMouse ? Theme.bright : Theme.text
+            weight: 500
+            color: mrowMa.containsMouse ? root.onAccent : Theme.text
+        }
+
+        BarText {
+            id: mrowKeys
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            text: mrow.keys
+            font.pixelSize: root.fs - 3
+            weight: 500
+            color: mrowMa.containsMouse ? Qt.alpha(root.onAccent, 0.75) : Theme.dim
         }
 
         MouseArea {
             id: mrowMa
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onClicked: mrow.clicked()
         }
     }
 
-    component AppCell: Item {
+    component IconCell: Item {
         id: cell
 
         property var app
+        property int cellIndex
         property bool current: false
         readonly property string icon: root.iconOf(cell.app)
         readonly property bool running: root.isRunning(cell.app)
-        readonly property string subtitle: root.subtitleOf(cell.app)
-
-        Rectangle {
-            id: card
-            anchors.fill: parent
-            anchors.margins: 4
-            radius: Theme.radiusLg
-            color: cell.current ? Theme.selRaised : area.containsMouse ? Theme.hoverRaised : Theme.card
-            border.width: 1
-            border.color: cell.current ? Qt.alpha(Theme.text, 0.35) : area.containsMouse ? Theme.edge : "transparent"
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.anim
-                }
-            }
-        }
 
         Item {
             id: iconBox
@@ -869,15 +1155,15 @@ PanelWindow {
             anchors {
                 horizontalCenter: parent.horizontalCenter
                 top: parent.top
-                topMargin: 16
+                topMargin: 10
             }
-            width: 44
-            height: 44
-            scale: area.pressed ? 0.92 : area.containsMouse ? 1.06 : 1
+            width: 54
+            height: 54
+            scale: area.pressed ? 0.92 : cell.current ? 1.07 : 1
 
             Behavior on scale {
                 NumberAnimation {
-                    duration: 140
+                    duration: 170
                     easing.type: Easing.OutCubic
                 }
             }
@@ -890,9 +1176,9 @@ PanelWindow {
 
             Rectangle {
                 anchors.fill: parent
-                anchors.margins: 2
+                anchors.margins: 3
                 visible: cell.icon === ""
-                radius: 10
+                radius: 12
                 color: Theme.rule
                 border.width: 1
                 border.color: Theme.edge
@@ -900,86 +1186,173 @@ PanelWindow {
                 BarText {
                     anchors.centerIn: parent
                     text: (cell.app?.name ?? "?").charAt(0).toUpperCase()
-                    font.pixelSize: 18
+                    font.pixelSize: 20
                     weight: 650
                 }
             }
         }
 
-        BarText {
-            id: cellName
-            anchors {
-                top: iconBox.bottom
-                topMargin: 10
-                left: parent.left
-                right: parent.right
-                leftMargin: 12
-                rightMargin: 12
-            }
-            text: cell.app?.name ?? ""
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            font.pixelSize: root.fs - 2
-            weight: 600
-            color: cell.current ? Theme.bright : Theme.text
-        }
+        Rectangle {
+            id: pill
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: iconBox.bottom
+            anchors.topMargin: 9
+            width: Math.min(nameText.implicitWidth + 12, parent.width - 10)
+            height: 19
+            radius: 5
+            color: cell.current ? root.accent : Qt.alpha(root.accent, 0)
 
-        BarText {
-            anchors {
-                top: cellName.bottom
-                topMargin: 2
-                left: parent.left
-                right: parent.right
-                leftMargin: 12
-                rightMargin: 12
+            Behavior on color {
+                ColorAnimation {
+                    duration: 150
+                }
             }
-            visible: cell.subtitle !== ""
-            text: cell.subtitle
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            font.pixelSize: root.fs - 5
-            weight: root.wt
-            color: Theme.dim
+
+            BarText {
+                id: nameText
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, pill.width - 12)
+                horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.StyledText
+                text: root.marked(cell.app?.name ?? "", cell.current)
+                elide: Text.ElideRight
+                font.pixelSize: root.fs - 2
+                weight: cell.current ? 600 : 500
+                color: cell.current ? root.onAccent : Theme.text
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 150
+                    }
+                }
+            }
         }
 
         Rectangle {
             visible: cell.running
-            anchors {
-                top: parent.top
-                right: parent.right
-                topMargin: 13
-                rightMargin: 13
-            }
-            width: 6
-            height: 6
-            radius: 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: pill.bottom
+            anchors.topMargin: 4
+            width: 4
+            height: 4
+            radius: 2
             color: Theme.green
-        }
-
-        BarText {
-            visible: DrawerState.isPinned(cell.app?.id ?? "")
-            anchors {
-                top: parent.top
-                left: parent.left
-                topMargin: 9
-                leftMargin: 12
-            }
-            text: Glyph.pin
-            font.pixelSize: root.fs - 3
-            color: Theme.dim
         }
 
         MouseArea {
             id: area
             anchors.fill: parent
-            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
+            hoverEnabled: true
+            onPositionChanged: grid.currentIndex = cell.cellIndex
+            onPressed: grid.currentIndex = cell.cellIndex
             onClicked: e => {
                 if (e.button === Qt.RightButton)
                     root.openMenu(cell.app, mapToItem(null, e.x, e.y));
                 else
                     root.launch(cell.app, e.button === Qt.MiddleButton);
+            }
+        }
+    }
+
+    component ListRow: Rectangle {
+        id: row
+
+        property var app
+        property int rowIndex
+        property bool current: false
+        readonly property bool running: root.isRunning(row.app)
+
+        implicitHeight: 28
+        radius: 6
+        color: row.rowIndex % 2 ? Qt.alpha(Theme.bright, 0.025) : "transparent"
+
+        Row {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+
+            Item {
+                width: (list.width - 6) * 0.5 + 6
+                height: parent.height
+
+                IconImage {
+                    id: rowIcon
+                    anchors.left: parent.left
+                    anchors.leftMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitSize: 18
+                    source: root.iconOf(row.app)
+                }
+
+                BarText {
+                    anchors.left: rowIcon.right
+                    anchors.leftMargin: 9
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.StyledText
+                    text: root.marked(row.app?.name ?? "", row.current)
+                    elide: Text.ElideRight
+                    font.pixelSize: root.fs - 2
+                    weight: 500
+                    color: row.current ? root.onAccent : Theme.text
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 140
+                        }
+                    }
+                }
+            }
+
+            BarText {
+                width: (list.width - 6) * 0.3
+                anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 8
+                text: root.kindName(row.app)
+                elide: Text.ElideRight
+                font.pixelSize: root.fs - 3
+                weight: 480
+                color: row.current ? Qt.alpha(root.onAccent, 0.8) : Theme.dim
+            }
+
+            Row {
+                width: (list.width - 6) * 0.2
+                anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 8
+                spacing: 6
+
+                Rectangle {
+                    visible: row.running
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: row.current ? root.onAccent : Theme.green
+                }
+
+                BarText {
+                    text: row.running ? "Açık" : "—"
+                    font.pixelSize: root.fs - 3
+                    weight: 480
+                    color: row.current ? Qt.alpha(root.onAccent, 0.8) : Theme.dim
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+            cursorShape: Qt.PointingHandCursor
+            hoverEnabled: true
+            onPositionChanged: list.currentIndex = row.rowIndex
+            onPressed: list.currentIndex = row.rowIndex
+            onClicked: e => {
+                if (e.button === Qt.RightButton)
+                    root.openMenu(row.app, mapToItem(null, e.x, e.y));
+                else
+                    root.launch(row.app, e.button === Qt.MiddleButton);
             }
         }
     }
