@@ -43,7 +43,7 @@ PanelWindow {
             leftMargin: Theme.gap + 2
             verticalCenter: parent.verticalCenter
         }
-        spacing: 4
+        spacing: 6
 
         BarModule {
             selected: Panels.drawerOpen
@@ -66,19 +66,25 @@ PanelWindow {
         }
     }
 
-    Clock {
-        id: clock
-        anchors.centerIn: parent
-        screenName: root.modelData.name
-    }
+    Group {
+        x: Math.round((root.width - clock.width) / 2)
+        anchors.verticalCenter: parent.verticalCenter
 
-    WeatherButton {
-        anchors {
-            left: clock.right
-            leftMargin: 4
-            verticalCenter: parent.verticalCenter
+        Clock {
+            id: clock
+            bordered: false
+            screenName: root.modelData.name
         }
-        screenName: root.modelData.name
+
+        Hairline {
+            visible: weather.visible
+        }
+
+        WeatherButton {
+            id: weather
+            bordered: false
+            screenName: root.modelData.name
+        }
     }
 
     Row {
@@ -87,101 +93,88 @@ PanelWindow {
             rightMargin: Theme.gap + 2
             verticalCenter: parent.verticalCenter
         }
-        spacing: 4
+        spacing: 6
 
         RecButton {}
 
         Tray {}
 
-        ClipButton {
-            screenName: root.modelData.name
-        }
+        Group {
+            ClipButton {
+                bordered: false
+                screenName: root.modelData.name
+            }
 
-        TailscaleButton {
-            screenName: root.modelData.name
-        }
+            TailscaleButton {
+                bordered: false
+                screenName: root.modelData.name
+            }
 
-        Bell {
-            screenName: root.modelData.name
-        }
+            Bell {
+                bordered: false
+                screenName: root.modelData.name
+            }
 
-        Item {
-            implicitWidth: strip.implicitWidth
-            implicitHeight: strip.implicitHeight
+            Hairline {}
 
-            Row {
-                id: strip
+            NetButton {
+                bordered: false
+                screenName: root.modelData.name
+            }
 
-                NetButton {
-                    bordered: false
-                    screenName: root.modelData.name
-                    topLeftRadius: Theme.radius
-                    bottomLeftRadius: Theme.radius
+            Volume {
+                bordered: false
+                screenName: root.modelData.name
+            }
+
+            Hairline {}
+
+            BarModule {
+                id: powerButton
+
+                readonly property bool open: Panels.popup === `power@${root.modelData.name}`
+
+                bordered: false
+                selected: open
+                onClicked: Panels.togglePopup("power", root.modelData.name)
+
+                BarText {
+                    visible: PowerProfiles.profile !== PowerProfile.Balanced
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: PowerProfiles.profile === PowerProfile.Performance ? Glyph.perf : Glyph.saver
+                    color: PowerProfiles.profile === PowerProfile.Performance ? Theme.hot : Theme.green
+                    font.pixelSize: Theme.size + 1
                 }
 
-                Rectangle {
-                    width: 1
-                    height: parent.height
-                    color: Theme.line
+                BarText {
+                    visible: Panels.awake
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Glyph.awake
+                    color: Theme.text
+                    font.pixelSize: Theme.size + 1
                 }
 
-                Volume {
-                    bordered: false
-                    screenName: root.modelData.name
-                    topRightRadius: Theme.radius
-                    bottomRightRadius: Theme.radius
+                BarText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Glyph.power
+                    color: powerButton.open || powerButton.hovered ? Theme.bright : Theme.dim
+                    font.pixelSize: Theme.size + 1
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 140
+                        }
+                    }
                 }
-            }
 
-            Rectangle {
-                anchors.fill: parent
-                color: "transparent"
-                radius: Theme.radius
-                border.width: 1
-                border.color: Theme.line
+                LazyLoader {
+                    active: powerButton.open
 
-                CardEdges {}
-            }
-        }
-
-        BarModule {
-            id: powerButton
-
-            readonly property bool open: Panels.popup === `power@${root.modelData.name}`
-
-            selected: open
-            onClicked: Panels.togglePopup("power", root.modelData.name)
-
-            BarText {
-                visible: PowerProfiles.profile !== PowerProfile.Balanced
-                anchors.verticalCenter: parent.verticalCenter
-                text: PowerProfiles.profile === PowerProfile.Performance ? Glyph.perf : Glyph.saver
-                color: PowerProfiles.profile === PowerProfile.Performance ? Theme.warm : Theme.text
-                font.pixelSize: Theme.size + 1
-            }
-
-            BarText {
-                visible: Panels.awake
-                anchors.verticalCenter: parent.verticalCenter
-                text: Glyph.awake
-                color: Theme.text
-                font.pixelSize: Theme.size + 1
-            }
-
-            BarText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: Glyph.power
-                color: powerButton.open ? Theme.bright : Theme.dim
-                font.pixelSize: Theme.size + 1
-            }
-
-            LazyLoader {
-                active: powerButton.open
-
-                Power {
-                    key: "power"
-                    anchorItem: powerButton
-                    screenName: root.modelData.name
+                    Power {
+                        key: "power"
+                        anchorItem: powerButton
+                        screenName: root.modelData.name
+                    }
                 }
             }
         }
@@ -190,5 +183,28 @@ PanelWindow {
     IdleInhibitor {
         window: root
         enabled: Panels.awake
+    }
+
+    component Group: Rectangle {
+        default property alias content: groupRow.data
+
+        implicitWidth: groupRow.implicitWidth
+        implicitHeight: Theme.barHeight - 2 * Theme.gap
+        radius: Theme.radius + 2
+        color: Theme.card
+        border.width: 1
+        border.color: Theme.edge
+
+        Row {
+            id: groupRow
+            height: parent.height
+        }
+    }
+
+    component Hairline: Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1
+        height: 12
+        color: Theme.edge
     }
 }

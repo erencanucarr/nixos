@@ -12,31 +12,48 @@ Rectangle {
     signal scrolled(int delta)
 
     readonly property bool hovered: area.containsMouse
+    readonly property bool pressed: area.pressed
 
-    implicitWidth: Math.max(minWidth, implicitHeight, row.implicitWidth + 2 * (Theme.pad - 2))
+    implicitWidth: Math.max(minWidth, implicitHeight + 4, row.implicitWidth + 2 * (Theme.pad - 1))
     implicitHeight: Theme.barHeight - 2 * Theme.gap
 
-    radius: bordered ? Theme.radius : 0
-    color: selected ? Theme.sel : hovered ? Theme.hover : Theme.card
+    radius: bordered ? Theme.radius + 2 : 0
+    color: bordered ? Theme.card : "transparent"
     border.width: bordered ? 1 : 0
-    border.color: Theme.line
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Theme.anim
-            easing.type: Easing.OutCubic
-        }
-    }
+    border.color: Theme.edge
 
     data: [
-        CardEdges {
-            visible: root.bordered
-        },
+        Item {
+            id: body
+            anchors.fill: parent
+            scale: root.pressed ? 0.97 : 1
 
-        Row {
-            id: row
-            anchors.centerIn: parent
-            spacing: 5
+            Behavior on scale {
+                NumberAnimation {
+                    duration: 140
+                    easing.type: Easing.OutExpo
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: Theme.radius
+                color: root.selected ? Qt.alpha(Theme.bright, 0.11) : root.hovered ? Qt.alpha(Theme.bright, 0.06) : Qt.alpha(Theme.bright, 0)
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 140
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+
+            Row {
+                id: row
+                anchors.centerIn: parent
+                spacing: 6
+            }
         },
 
         MouseArea {

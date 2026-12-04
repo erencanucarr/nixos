@@ -36,7 +36,7 @@ BarModule {
         width: 5
         height: 5
         radius: 2.5
-        color: Theme.warm
+        color: Theme.bright
     }
 
     LazyLoader {
