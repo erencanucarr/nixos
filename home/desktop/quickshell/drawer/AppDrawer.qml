@@ -11,7 +11,7 @@ PanelWindow {
 
     readonly property int fs: Theme.menuSize
     readonly property int wt: Theme.menuWeight
-    readonly property color accent: Theme.warm
+    readonly property color accent: Theme.bright
     readonly property color onAccent: Theme.ground
 
     property string query: ""
@@ -133,12 +133,12 @@ PanelWindow {
         let open = false;
         for (let i = 0; i < name.length; i++) {
             if (hit[i] !== open) {
-                out += hit[i] ? `<font color="${root.accent}">` : "</font>";
+                out += hit[i] ? "<b>" : "</b>";
                 open = hit[i];
             }
             out += esc(name[i]);
         }
-        return open ? out + "</font>" : out;
+        return open ? out + "</b>" : out;
     }
 
     readonly property var favourites: {

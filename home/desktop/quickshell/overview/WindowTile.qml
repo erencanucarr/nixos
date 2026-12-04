@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
@@ -9,15 +10,19 @@ Item {
 
     required property var toplevel
     property bool selected: false
+    property int order: 0
+    property int titleHeight: 40
+    property real enter: 0
 
-    readonly property int titleHeight: 28
     readonly property var ipc: toplevel?.lastIpcObject ?? {}
     readonly property string appClass: ipc.class ?? ""
     readonly property string icon: {
         const entry = DesktopEntries.heuristicLookup(root.appClass);
         return Quickshell.iconPath(entry?.icon ?? root.appClass.toLowerCase(), true);
     }
+    readonly property string appName: DesktopEntries.heuristicLookup(root.appClass)?.name ?? root.appClass.split(".").pop()
     readonly property bool hovered: ma.containsMouse
+    readonly property bool lit: root.hovered || root.selected
 
     property real dx: 0
     property real dy: 0
@@ -29,31 +34,50 @@ Item {
     signal dropped(point at)
 
     z: dragging ? 10 : 0
+    opacity: enter
+
+    Component.onCompleted: intro.start()
+
+    SequentialAnimation {
+        id: intro
+
+        PauseAnimation {
+            duration: 60 + root.order * 40
+        }
+        NumberAnimation {
+            target: root
+            property: "enter"
+            from: 0
+            to: 1
+            duration: 480
+            easing.type: Easing.OutExpo
+        }
+    }
 
     Behavior on x {
         enabled: !root.dragging
         NumberAnimation {
-            duration: 220
-            easing.type: Easing.OutCubic
+            duration: 300
+            easing.type: Easing.OutExpo
         }
     }
     Behavior on y {
         enabled: !root.dragging
         NumberAnimation {
-            duration: 220
-            easing.type: Easing.OutCubic
+            duration: 300
+            easing.type: Easing.OutExpo
         }
     }
     Behavior on width {
         NumberAnimation {
-            duration: 220
-            easing.type: Easing.OutCubic
+            duration: 300
+            easing.type: Easing.OutExpo
         }
     }
     Behavior on height {
         NumberAnimation {
-            duration: 220
-            easing.type: Easing.OutCubic
+            duration: 300
+            easing.type: Easing.OutExpo
         }
     }
 
@@ -64,16 +88,42 @@ Item {
         height: parent.height
         transform: Translate {
             x: root.dx
-            y: root.dy
+            y: root.dy + (1 - root.enter) * 22 + (root.hovered && !root.dragging ? -4 : 0)
+
+            Behavior on y {
+                enabled: !root.dragging
+                NumberAnimation {
+                    duration: 240
+                    easing.type: Easing.OutExpo
+                }
+            }
         }
-        scale: root.dragging ? 0.6 : root.hovered || root.selected ? 1.02 : 1
+        scale: root.dragging ? 0.6 : (0.95 + 0.05 * root.enter) * (ma.pressed ? 0.97 : 1)
         transformOrigin: Item.Center
         opacity: root.dragging ? 0.9 : 1
 
         Behavior on scale {
             NumberAnimation {
-                duration: 160
-                easing.type: Easing.OutCubic
+                duration: 200
+                easing.type: Easing.OutExpo
+            }
+        }
+
+        Rectangle {
+            id: shadowSrc
+
+            anchors.fill: card
+            radius: card.radius
+            color: "#000000"
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "#000000"
+                shadowOpacity: root.hovered || root.dragging ? 0.6 : 0.4
+                shadowBlur: 1
+                shadowVerticalOffset: root.hovered ? 16 : 10
+                shadowScale: 0.97
+                autoPaddingEnabled: true
             }
         }
 
@@ -87,8 +137,23 @@ Item {
                 bottom: parent.bottom
                 bottomMargin: root.titleHeight
             }
-            radius: 10
+            radius: 14
             color: Theme.raised
+
+            Rectangle {
+                visible: !view.hasContent
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0
+                        color: Qt.alpha(Theme.bright, 0.06)
+                    }
+                    GradientStop {
+                        position: 1
+                        color: Qt.alpha(Theme.bright, 0.01)
+                    }
+                }
+            }
 
             ScreencopyView {
                 id: view
@@ -99,24 +164,43 @@ Item {
                 constraintSize: Qt.size(card.width, card.height)
             }
 
-            IconImage {
-                visible: !view.hasContent && root.icon !== ""
+            Column {
+                visible: !view.hasContent
                 anchors.centerIn: parent
-                implicitSize: Math.min(64, parent.height / 3)
-                source: root.icon
+                spacing: 14
+
+                IconImage {
+                    visible: root.icon !== ""
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    implicitSize: Math.round(Math.max(24, Math.min(72, card.height / 3, card.width / 3)))
+                    source: root.icon
+                }
+
+                BarText {
+                    visible: card.height > 120
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(implicitWidth, card.width - 32)
+                    text: root.appName.toUpperCase()
+                    elide: Text.ElideRight
+                    font.pixelSize: 10
+                    font.letterSpacing: 1.4
+                    weight: 600
+                    color: Theme.dim
+                }
             }
         }
 
         Rectangle {
             anchors.fill: card
-            radius: card.radius
+            anchors.margins: root.selected ? -3 : 0
+            radius: card.radius - anchors.margins
             color: "transparent"
-            border.width: root.hovered || root.selected ? 2 : 1
-            border.color: root.hovered || root.selected ? Theme.bright : Theme.rule
+            border.width: root.selected ? 2 : 1
+            border.color: root.selected ? Theme.bright : Qt.alpha(Theme.bright, root.hovered ? 0.3 : 0.1)
 
             Behavior on border.color {
                 ColorAnimation {
-                    duration: Theme.anim
+                    duration: 200
                 }
             }
         }
@@ -125,10 +209,11 @@ Item {
             anchors {
                 horizontalCenter: parent.horizontalCenter
                 bottom: parent.bottom
-                bottomMargin: 2
+                bottomMargin: 6
             }
             width: Math.min(implicitWidth, parent.width)
-            spacing: 7
+            height: 22
+            spacing: 8
 
             IconImage {
                 visible: root.icon !== ""
@@ -139,27 +224,58 @@ Item {
 
             BarText {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, body.width - 24)
+                width: Math.min(implicitWidth, body.width - 28)
                 text: root.toplevel?.title || root.appClass
                 elide: Text.ElideRight
-                color: root.hovered || root.selected ? Theme.bright : Theme.text
+                font.pixelSize: 13
+                font.letterSpacing: -0.1
+                weight: root.selected ? 560 : 480
+                color: root.lit ? Theme.bright : Theme.text
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 200
+                    }
+                }
             }
         }
 
         Rectangle {
-            visible: root.hovered && !root.dragging
+            id: closeBtn
+
             anchors {
                 top: card.top
                 right: card.right
-                margins: 8
+                margins: 10
             }
-            width: 24
-            height: 24
-            radius: 12
-            color: closeMa.containsMouse ? Theme.hot : Theme.raised
+            width: 26
+            height: 26
+            radius: 13
+            color: closeMa.containsMouse ? Theme.hot : Qt.alpha(Theme.ground, 0.78)
             border.width: 1
-            border.color: Theme.edge
+            border.color: closeMa.containsMouse ? Theme.hot : Qt.alpha(Theme.bright, 0.16)
+            opacity: root.hovered && !root.dragging ? 1 : 0
+            visible: opacity > 0
+            scale: closeMa.pressed ? 0.9 : root.hovered ? 1 : 0.8
             z: 2
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on scale {
+                NumberAnimation {
+                    duration: 220
+                    easing.type: Easing.OutExpo
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: 140
+                }
+            }
 
             BarText {
                 anchors.centerIn: parent

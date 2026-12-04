@@ -1,6 +1,6 @@
 import QtQuick
+import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Wayland
 import Quickshell.Widgets
 import qs.common
 
@@ -12,85 +12,164 @@ Item {
     property bool shown: false
     property bool current: false
     property bool dropTarget: false
+    property int order: 0
+    property real enter: 0
 
     readonly property var windows: Hyprland.toplevels.values.filter(t => t.workspace?.id === root.workspaceId)
-    readonly property real ratio: width / Math.max(1, monitor?.width ?? 1920)
+    readonly property bool empty: root.windows.length === 0
+    readonly property var icons: root.windows.slice(0, 4).map(t => {
+        const cls = t.lastIpcObject?.class ?? "";
+        const entry = DesktopEntries.heuristicLookup(cls);
+        return Quickshell.iconPath(entry?.icon ?? cls.toLowerCase(), true);
+    })
+    readonly property int extra: Math.max(0, root.windows.length - 4)
+    readonly property color ink: root.shown ? Theme.ground : root.empty ? Theme.dim : ma.containsMouse ? Theme.bright : Theme.text
 
     signal clicked
 
-    ClippingRectangle {
-        id: card
+    width: root.empty ? 38 : content.implicitWidth + 30
+    height: 38
+    opacity: enter
+
+    Behavior on width {
+        NumberAnimation {
+            duration: 300
+            easing.type: Easing.OutExpo
+        }
+    }
+
+    Component.onCompleted: intro.start()
+
+    SequentialAnimation {
+        id: intro
+
+        PauseAnimation {
+            duration: 40 + root.order * 35
+        }
+        NumberAnimation {
+            target: root
+            property: "enter"
+            from: 0
+            to: 1
+            duration: 360
+            easing.type: Easing.OutExpo
+        }
+    }
+
+    Item {
+        id: body
 
         anchors.fill: parent
-        radius: 8
-        color: Theme.ground
+        scale: ma.pressed ? 0.97 : 1
 
-        Repeater {
-            model: root.windows
+        transform: Translate {
+            y: (1 - root.enter) * 8 + (ma.containsMouse && !root.shown ? -2 : 0)
 
-            delegate: ClippingRectangle {
-                id: mini
-
-                required property var modelData
-                readonly property var ipc: modelData.lastIpcObject ?? {}
-
-                x: ((ipc.at?.[0] ?? 0) - (root.monitor?.x ?? 0)) * root.ratio
-                y: ((ipc.at?.[1] ?? 0) - (root.monitor?.y ?? 0)) * root.ratio
-                width: (ipc.size?.[0] ?? 0) * root.ratio
-                height: (ipc.size?.[1] ?? 0) * root.ratio
-                radius: 3
-                color: Theme.raised
-                border.width: 1
-                border.color: Theme.rule
-
-                ScreencopyView {
-                    anchors.fill: parent
-                    captureSource: mini.modelData.wayland ?? null
-                    live: false
-                    constraintSize: Qt.size(mini.width, mini.height)
+            Behavior on y {
+                NumberAnimation {
+                    duration: 220
+                    easing.type: Easing.OutExpo
                 }
             }
         }
 
-        BarText {
+        Behavior on scale {
+            NumberAnimation {
+                duration: 160
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: root.dropTarget ? Qt.alpha(Theme.bright, 0.14) : ma.containsMouse && !root.shown ? Qt.alpha(Theme.bright, 0.07) : "transparent"
+            border.width: root.dropTarget ? 1.5 : 0
+            border.color: Theme.bright
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 180
+                }
+            }
+        }
+
+        Row {
+            id: content
+
+            anchors.centerIn: parent
+            spacing: 10
+
+            BarText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.workspaceId
+                font.pixelSize: 13
+                weight: root.shown ? 640 : 540
+                color: root.ink
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 200
+                    }
+                }
+            }
+
+            Row {
+                visible: !root.empty
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 5
+
+                Repeater {
+                    model: root.icons
+
+                    delegate: Item {
+                        required property string modelData
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18
+                        height: 18
+
+                        IconImage {
+                            visible: parent.modelData !== ""
+                            anchors.fill: parent
+                            source: parent.modelData
+                        }
+
+                        Rectangle {
+                            visible: parent.modelData === ""
+                            anchors.centerIn: parent
+                            width: 12
+                            height: 12
+                            radius: 3.5
+                            color: Qt.alpha(root.ink, 0.35)
+                        }
+                    }
+                }
+
+                BarText {
+                    visible: root.extra > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: 1
+                    text: `+${root.extra}`
+                    font.pixelSize: 11
+                    weight: 560
+                    color: root.shown ? Qt.alpha(Theme.ground, 0.6) : Theme.dim
+                }
+            }
+        }
+
+        Rectangle {
+            visible: root.current && !root.shown
             anchors {
-                left: parent.left
+                horizontalCenter: parent.horizontalCenter
                 bottom: parent.bottom
-                margins: 6
+                bottomMargin: 3
             }
-            text: root.workspaceId
-            font.weight: Font.DemiBold
-            color: root.shown ? Theme.bright : Theme.dim
-            style: Text.Outline
-            styleColor: Theme.ground
+            width: 4
+            height: 4
+            radius: 2
+            color: Theme.bright
         }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        radius: card.radius
-        color: root.dropTarget ? Theme.sel : "transparent"
-        border.width: root.shown || root.dropTarget ? 2 : 1
-        border.color: root.shown || root.dropTarget ? Theme.bright : ma.containsMouse ? Theme.dim : Theme.rule
-
-        Behavior on border.color {
-            ColorAnimation {
-                duration: Theme.anim
-            }
-        }
-    }
-
-    Rectangle {
-        visible: root.current && !root.shown
-        anchors {
-            top: parent.top
-            right: parent.right
-            margins: 6
-        }
-        width: 6
-        height: 6
-        radius: 3
-        color: Theme.text
     }
 
     MouseArea {

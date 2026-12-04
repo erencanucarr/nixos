@@ -17,6 +17,11 @@ PanelWindow {
     property bool keyboard: false
     property int selected: -1
     property int dropId: -1
+    property bool dragging: false
+    property bool leaving: false
+
+    readonly property bool open: root.shown && !root.leaving
+    readonly property int titleHeight: 40
 
     readonly property var windows: Hyprland.toplevels.values.filter(t => t.workspace?.id === root.shownId && t.lastIpcObject?.size).sort((a, b) => (a.lastIpcObject.at[1] - b.lastIpcObject.at[1]) || (a.lastIpcObject.at[0] - b.lastIpcObject.at[0]))
     readonly property var rects: arrange(windows, stage.width, stage.height)
@@ -25,8 +30,8 @@ PanelWindow {
         const n = wins.length;
         if (n === 0 || W <= 0 || H <= 0)
             return [];
-        const gap = 32;
-        const title = 28;
+        const gap = 40;
+        const title = root.titleHeight;
         let best = null;
         for (let cols = 1; cols <= n; cols++) {
             const rows = Math.ceil(n / cols);
@@ -86,6 +91,13 @@ PanelWindow {
         root.dispatch(`hl.dsp.focus({ workspace = ${id} })`);
     }
 
+    function close(): void {
+        if (root.leaving)
+            return;
+        root.leaving = true;
+        closer.start();
+    }
+
     function activate(t: var): void {
         if (!t)
             return;
@@ -127,7 +139,7 @@ PanelWindow {
         left: true
         right: true
     }
-    color: Qt.alpha(Theme.ground, 0.65)
+    color: "transparent"
 
     property bool shown: false
 
@@ -151,9 +163,42 @@ PanelWindow {
         onTriggered: Hyprland.refreshToplevels()
     }
 
+    Timer {
+        id: closer
+
+        interval: 180
+        onTriggered: Panels.overviewOpen = false
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        opacity: root.open ? 1 : 0
+        gradient: Gradient {
+            GradientStop {
+                position: 0
+                color: Qt.alpha(Theme.ground, 0.9)
+            }
+            GradientStop {
+                position: 0.4
+                color: Qt.alpha(Theme.ground, 0.86)
+            }
+            GradientStop {
+                position: 1
+                color: Qt.alpha(Theme.ground, 0.95)
+            }
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: root.leaving ? 180 : 280
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
+
     MouseArea {
         anchors.fill: parent
-        onClicked: Panels.overviewOpen = false
+        onClicked: root.close()
     }
 
     Item {
@@ -163,7 +208,7 @@ PanelWindow {
         Keys.onPressed: e => {
             const n = root.windows.length;
             if (e.key === Qt.Key_Escape) {
-                Panels.overviewOpen = false;
+                root.close();
             } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                 if (n > 0)
                     root.activate(root.windows[Math.max(0, root.selected)]);
@@ -185,8 +230,8 @@ PanelWindow {
         id: content
 
         anchors.fill: parent
-        opacity: root.shown ? 1 : 0
-        scale: root.shown ? 1 : 0.97
+        opacity: root.open ? 1 : 0
+        scale: root.open ? 1 : 0.985
 
         property real travel: 0
 
@@ -205,43 +250,96 @@ PanelWindow {
 
         Behavior on opacity {
             NumberAnimation {
-                duration: 200
+                duration: root.leaving ? 160 : 240
                 easing.type: Easing.OutCubic
             }
         }
         Behavior on scale {
             NumberAnimation {
-                duration: 240
-                easing.type: Easing.OutCubic
+                duration: root.leaving ? 180 : 320
+                easing.type: Easing.OutExpo
             }
         }
 
-        Row {
-            id: strip
+        Rectangle {
+            id: deck
 
             anchors {
                 top: parent.top
-                topMargin: 36
+                topMargin: 44
                 horizontalCenter: parent.horizontalCenter
             }
-            spacing: 16
+            width: strip.width + 10
+            height: strip.height + 10
+            radius: height / 2
+            color: Qt.alpha(Theme.bright, 0.035)
+            border.width: 1
+            border.color: Qt.alpha(Theme.bright, 0.09)
 
-            Repeater {
-                id: cards
+            Rectangle {
+                id: glow
 
-                model: root.workspaceIds
+                readonly property var slot: cards.count > 0 ? cards.itemAt(root.workspaceIds.indexOf(root.shownId)) : null
+                readonly property real tx: glow.slot?.x ?? 0
+                readonly property real tw: glow.slot?.width ?? 0
+                property bool ready: false
 
-                delegate: WorkspaceCard {
-                    required property int modelData
+                x: 5 + tx
+                y: 5
+                width: tw
+                height: strip.height
+                radius: height / 2
+                color: Theme.bright
+                opacity: root.workspaceIds.includes(root.shownId) && tw > 0 ? 1 : 0
 
-                    workspaceId: modelData
-                    monitor: root.monitor
-                    width: Math.min(200, (root.width - 200) / 5)
-                    height: width * (root.monitor?.height ?? 1080) / Math.max(1, root.monitor?.width ?? 1920)
-                    shown: root.shownId === modelData
-                    current: root.monitor?.activeWorkspace?.id === modelData
-                    dropTarget: root.dropId === modelData
-                    onClicked: root.show(modelData)
+                Behavior on x {
+                    enabled: glow.ready
+                    NumberAnimation {
+                        duration: 320
+                        easing.type: Easing.OutExpo
+                    }
+                }
+                Behavior on width {
+                    enabled: glow.ready
+                    NumberAnimation {
+                        duration: 320
+                        easing.type: Easing.OutExpo
+                    }
+                }
+
+                Timer {
+                    running: true
+                    interval: 50
+                    onTriggered: glow.ready = true
+                }
+            }
+
+            Row {
+                id: strip
+
+                x: 5
+                y: 5
+                spacing: 2
+
+                Repeater {
+                    id: cards
+
+                    model: root.workspaceIds
+
+                    delegate: WorkspaceCard {
+                        id: slot
+
+                        required property int modelData
+                        required property int index
+
+                        workspaceId: modelData
+                        monitor: root.monitor
+                        order: index
+                        shown: root.shownId === modelData
+                        current: root.monitor?.activeWorkspace?.id === modelData
+                        dropTarget: root.dropId === modelData
+                        onClicked: root.show(modelData)
+                    }
                 }
             }
         }
@@ -250,14 +348,66 @@ PanelWindow {
             id: stage
 
             anchors {
-                top: strip.bottom
-                bottom: parent.bottom
+                top: deck.bottom
+                bottom: hints.top
                 left: parent.left
                 right: parent.right
                 topMargin: 48
-                bottomMargin: 56
-                leftMargin: 72
-                rightMargin: 72
+                bottomMargin: 40
+                leftMargin: 88
+                rightMargin: 88
+            }
+
+            Rectangle {
+                id: glide
+
+                readonly property var r: root.rects[Math.max(0, root.selected)] ?? null
+                readonly property bool live: root.selected >= 0 && r !== null && !root.dragging
+
+                x: (r?.x ?? 0) - 10
+                y: (r?.y ?? 0) - 10
+                width: (r?.w ?? 0) + 20
+                height: (r?.h ?? 0) + 10
+                radius: 22
+                color: Qt.alpha(Theme.bright, 0.055)
+                border.width: 1
+                border.color: Qt.alpha(Theme.bright, 0.1)
+                opacity: live ? 1 : 0
+
+                Behavior on x {
+                    enabled: glide.opacity > 0
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.OutExpo
+                    }
+                }
+                Behavior on y {
+                    enabled: glide.opacity > 0
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.OutExpo
+                    }
+                }
+                Behavior on width {
+                    enabled: glide.opacity > 0
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.OutExpo
+                    }
+                }
+                Behavior on height {
+                    enabled: glide.opacity > 0
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.OutExpo
+                    }
+                }
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 200
+                        easing.type: Easing.OutCubic
+                    }
+                }
             }
 
             Repeater {
@@ -275,12 +425,17 @@ PanelWindow {
                     }
 
                     toplevel: modelData
+                    order: index
+                    titleHeight: root.titleHeight
                     x: rect.x
                     y: rect.y
                     width: rect.w
                     height: rect.h
                     selected: root.selected === index
 
+                    onHoveredChanged: if (hovered && !root.dragging)
+                        root.selected = index
+                    onDraggingChanged: root.dragging = dragging
                     onActivated: root.activate(modelData)
                     onCloseRequested: root.closeWindow(modelData)
                     onDragMoved: at => root.dropId = root.cardAt(at)
@@ -291,13 +446,178 @@ PanelWindow {
                 }
             }
 
-            BarText {
+            Column {
+                id: empty
+
+                property real enter: 0
+
                 visible: root.windows.length === 0
                 anchors.centerIn: parent
-                text: "Bu çalışma alanında pencere yok"
-                font.pixelSize: Theme.size + 2
-                color: Theme.dim
+                anchors.verticalCenterOffset: (1 - enter) * 12
+                opacity: enter
+                spacing: 14
+
+                onVisibleChanged: if (visible)
+                    emptyIn.restart()
+                Component.onCompleted: if (visible)
+                    emptyIn.restart()
+
+                NumberAnimation {
+                    id: emptyIn
+
+                    target: empty
+                    property: "enter"
+                    from: 0
+                    to: 1
+                    duration: 420
+                    easing.type: Easing.OutExpo
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 132
+                    height: 82
+                    radius: 14
+                    color: Qt.alpha(Theme.bright, 0.025)
+                    border.width: 1
+                    border.color: Qt.alpha(Theme.bright, 0.1)
+
+                    BarText {
+                        anchors.centerIn: parent
+                        text: root.shownId
+                        font.pixelSize: 40
+                        font.letterSpacing: -1.6
+                        weight: 300
+                        color: Qt.alpha(Theme.bright, 0.5)
+                    }
+                }
+
+                BarText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Boş çalışma alanı"
+                    font.pixelSize: 22
+                    font.letterSpacing: -0.6
+                    weight: 350
+                    color: Theme.bright
+                }
+
+                BarText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "BU ALANDA PENCERE YOK"
+                    font.pixelSize: 10
+                    font.letterSpacing: 1.4
+                    weight: 600
+                    color: Theme.dim
+                }
             }
+        }
+
+        Row {
+            id: hints
+
+            anchors {
+                bottom: parent.bottom
+                bottomMargin: 36
+                horizontalCenter: parent.horizontalCenter
+            }
+            spacing: 22
+
+            Hint {
+                caps: ["←", "→"]
+                label: "gez"
+            }
+            Hint {
+                caps: ["↵"]
+                label: "odakla"
+            }
+            Hint {
+                caps: ["1–5"]
+                label: "alan"
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 14
+                color: Qt.alpha(Theme.bright, 0.12)
+            }
+            Hint {
+                caps: ["sürükle"]
+                label: "taşı"
+            }
+            Hint {
+                caps: ["orta tık"]
+                label: "pencereyi kapat"
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 14
+                color: Qt.alpha(Theme.bright, 0.12)
+            }
+            Hint {
+                caps: ["esc"]
+                label: "kapat"
+            }
+        }
+    }
+
+    component Hint: Row {
+        id: hint
+
+        property var caps: []
+        property string label: ""
+
+        spacing: 8
+
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+
+            Repeater {
+                model: hint.caps
+
+                delegate: Item {
+                    required property string modelData
+
+                    width: Math.max(22, glyph.implicitWidth + 12)
+                    height: 22
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.topMargin: 1
+                        radius: 5
+                        color: Qt.alpha("#000000", 0.35)
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.bottomMargin: 1
+                        radius: 5
+                        color: Qt.alpha(Theme.bright, 0.07)
+                        border.width: 1
+                        border.color: Qt.alpha(Theme.bright, 0.13)
+
+                        BarText {
+                            id: glyph
+
+                            anchors.centerIn: parent
+                            text: modelData
+                            font.pixelSize: 11
+                            weight: 560
+                            color: Theme.text
+                        }
+                    }
+                }
+            }
+        }
+
+        BarText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: hint.label
+            font.pixelSize: 11
+            font.letterSpacing: 0.2
+            weight: 500
+            color: Theme.dim
         }
     }
 }
