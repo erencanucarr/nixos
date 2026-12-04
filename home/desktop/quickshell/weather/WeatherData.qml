@@ -14,13 +14,18 @@ Singleton {
     property bool failed: false
     property var current: ({})
     property var days: []
+    property var today: ({})
+    property var hours: []
     property string sunrise: ""
     property string sunset: ""
+    property date sunriseAt
+    property date sunsetAt
     property date updated
     property var request: null
 
     readonly property string glyph: ready ? glyphFor(current.code, current.night) : ""
     readonly property string condition: ready ? nameFor(current.code) : ""
+    readonly property bool loading: request !== null
 
     function glyphFor(code: int, night: bool): string {
         const g = c => String.fromCodePoint(c);
@@ -76,7 +81,7 @@ Singleton {
     }
 
     function refresh(): void {
-        const url = "https://api.open-meteo.com/v1/forecast" + `?latitude=${root.latitude}&longitude=${root.longitude}` + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day,precipitation_probability" + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" + "&timezone=Europe%2FIstanbul&forecast_days=6";
+        const url = "https://api.open-meteo.com/v1/forecast" + `?latitude=${root.latitude}&longitude=${root.longitude}` + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code,is_day,precipitation_probability" + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" + "&hourly=temperature_2m,precipitation_probability,weather_code,is_day&forecast_hours=25" + "&timezone=Europe%2FIstanbul&forecast_days=6";
         if (root.request)
             return;
         const xhr = new XMLHttpRequest();
@@ -125,6 +130,7 @@ Singleton {
             feels: round(c.apparent_temperature),
             humidity: round(c.relative_humidity_2m),
             wind: round(c.wind_speed_10m),
+            windDir: round(c.wind_direction_10m),
             rain: round(c.precipitation_probability),
             code: c.weather_code,
             night: c.is_day === 0
@@ -136,6 +142,25 @@ Singleton {
                     min: round(d.temperature_2m_min[i + 1]),
                     rain: round(d.precipitation_probability_max[i + 1])
                 }));
+        root.today = {
+            date: new Date(`${d.time[0]}T12:00:00`),
+            code: d.weather_code[0],
+            max: round(d.temperature_2m_max[0]),
+            min: round(d.temperature_2m_min[0]),
+            rain: round(d.precipitation_probability_max[0])
+        };
+        const h = r.hourly ?? {
+            time: []
+        };
+        root.hours = h.time.map((t, i) => ({
+                    time: new Date(t),
+                    temp: h.temperature_2m[i],
+                    rain: round(h.precipitation_probability[i]),
+                    code: h.weather_code[i],
+                    night: h.is_day[i] === 0
+                }));
+        root.sunriseAt = new Date(d.sunrise[0]);
+        root.sunsetAt = new Date(d.sunset[0]);
         root.sunrise = d.sunrise[0].slice(11);
         root.sunset = d.sunset[0].slice(11);
         root.updated = new Date();

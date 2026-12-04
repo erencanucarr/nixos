@@ -9,6 +9,10 @@ BarModule {
 
     visible: WeatherData.ready
     readonly property bool open: Panels.popup === `weather@${root.screenName}`
+    readonly property string temp: {
+        const t = WeatherData.current.temp;
+        return t === null || t === undefined ? "–" : `${String(t).replace("-", "−")}°`;
+    }
 
     selected: open
 
@@ -19,12 +23,30 @@ BarModule {
             Panels.togglePopup("weather", root.screenName);
     }
 
-    BarText {
+    Row {
         anchors.verticalCenter: parent.verticalCenter
-        text: `${WeatherData.glyph} ${WeatherData.current.temp ?? ""}°`
-        color: WeatherData.failed ? Theme.dim : Theme.text
-        font.pixelSize: Theme.size + 1
-        font.wordSpacing: Theme.glyphGap
+        spacing: 4
+        opacity: WeatherData.failed ? 0.55 : 1
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 200
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Swap {
+            value: WeatherData.glyph
+            font.pixelSize: Theme.size + 2
+            color: Theme.text
+        }
+
+        Swap {
+            value: root.temp
+            font.pixelSize: Theme.size
+            weight: 600
+            color: Theme.bright
+        }
     }
 
     LazyLoader {
@@ -34,6 +56,41 @@ BarModule {
             key: "weather"
             anchorItem: root
             screenName: root.screenName
+        }
+    }
+
+    component Swap: BarText {
+        id: swap
+
+        required property string value
+
+        anchors.verticalCenter: parent.verticalCenter
+        Component.onCompleted: text = value
+        onValueChanged: if (text === "")
+            text = value;
+        else
+            fade.restart()
+
+        SequentialAnimation {
+            id: fade
+
+            NumberAnimation {
+                target: swap
+                property: "opacity"
+                to: 0
+                duration: 90
+                easing.type: Easing.InCubic
+            }
+            ScriptAction {
+                script: swap.text = swap.value
+            }
+            NumberAnimation {
+                target: swap
+                property: "opacity"
+                to: 1
+                duration: 200
+                easing.type: Easing.OutExpo
+            }
         }
     }
 }

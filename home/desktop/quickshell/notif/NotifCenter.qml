@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Layouts
 import qs.common
 
-Menu {
+Popup {
     id: root
 
     readonly property int fs: Theme.menuSize
     readonly property int wt: Theme.menuWeight
+    readonly property int inner: root.contentWidth - 28
+    readonly property int count: Notifs.history.length
 
     property var expanded: ({})
 
@@ -40,90 +42,138 @@ Menu {
 
     Component.onCompleted: Notifs.popups = []
 
-    contentWidth: 380
-    rowSpacing: 10
+    contentWidth: 392
+    contentHeight: body.implicitHeight + 28
 
-    Item {
-        Layout.fillWidth: true
-        Layout.preferredHeight: Notifs.history.length === 0 ? 150 : Math.min(list.implicitHeight, 520)
+    Behavior on contentHeight {
+        NumberAnimation {
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
+    }
 
-        Row {
-            id: tools
+    ColumnLayout {
+        id: body
 
-            z: 5
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: Notifs.history.length === 0 ? 8 : -3
-            anchors.rightMargin: Notifs.history.length === 0 ? 8 : 0
-            spacing: 2
+        x: 14
+        y: 14
+        width: root.inner
+        spacing: 10
 
-            Tile {
-                implicitWidth: 28
-                implicitHeight: 28
-                glyphSize: 14
-                glyph: Notifs.dnd ? Glyph.bellOff : Glyph.bell
-                lit: Notifs.dnd
-                tone: Notifs.dnd ? Theme.warm : Theme.dim
-                border.color: Notifs.dnd ? Qt.alpha(Theme.warm, 0.35) : "transparent"
-                clickable: true
-                onClicked: Notifs.setDnd(!Notifs.dnd)
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 2
+            Layout.rightMargin: 2
+            spacing: 12
+
+            Rectangle {
+                implicitWidth: 42
+                implicitHeight: 42
+                radius: 21
+                color: Notifs.dnd ? Qt.alpha(Theme.bright, 0.12) : Theme.hoverRaised
+                border.width: 1
+                border.color: Notifs.dnd ? Qt.alpha(Theme.bright, 0.35) : Theme.edge
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 140
+                    }
+                }
+                Behavior on border.color {
+                    ColorAnimation {
+                        duration: 140
+                    }
+                }
+
+                BarText {
+                    anchors.centerIn: parent
+                    text: Notifs.dnd ? Glyph.bellOff : root.count > 0 ? Glyph.bellBadge : Glyph.bell
+                    font.pixelSize: 19
+                    color: Notifs.dnd ? Theme.bright : root.count > 0 ? Theme.bright : Theme.dim
+                }
             }
 
-            Tile {
-                visible: Notifs.history.length > 0
-                implicitWidth: 28
-                implicitHeight: 28
-                glyphSize: 14
-                glyph: String.fromCodePoint(0xF0A7A)
-                lit: false
-                tone: Theme.dim
-                border.color: "transparent"
-                clickable: true
-                onClicked: Notifs.clearAll()
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                BarText {
+                    text: "Bildirimler"
+                    font.pixelSize: root.fs + 1
+                    weight: 650
+                    color: Theme.bright
+                }
+
+                BarText {
+                    Layout.fillWidth: true
+                    text: root.count === 0 ? "Yeni bildirim yok" : root.groups.length > 1 ? `${root.count} bildirim  ·  ${root.groups.length} uygulama` : `${root.count} bildirim`
+                    elide: Text.ElideRight
+                    font.pixelSize: root.fs - 4
+                    weight: 500
+                    color: Theme.dim
+                }
             }
         }
 
-
         Rectangle {
-            anchors.fill: parent
-            visible: Notifs.history.length === 0
-            radius: Theme.radiusLg
-            color: Theme.card
+            Layout.fillWidth: true
+            visible: root.count === 0
+            implicitHeight: 150
+            radius: 12
+            color: Qt.alpha(Theme.ground, 0.45)
             border.width: 1
             border.color: Theme.edge
 
             Column {
                 anchors.centerIn: parent
-                spacing: 8
+                spacing: 6
 
-                Tile {
+                Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    glyph: String.fromCodePoint(0xF009E)
-                    lit: true
-                    tone: Theme.dim
+                    width: 44
+                    height: 44
+                    radius: 22
+                    color: Theme.hoverRaised
+                    border.width: 1
+                    border.color: Theme.edge
+
+                    BarText {
+                        anchors.centerIn: parent
+                        text: String.fromCodePoint(0xF009E)
+                        font.pixelSize: 20
+                        color: Theme.dim
+                    }
+                }
+
+                Item {
+                    width: 1
+                    height: 4
                 }
 
                 BarText {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Her şey sessiz"
-                    font.pixelSize: root.fs
-                    weight: 600
+                    font.pixelSize: root.fs - 1
+                    weight: 620
                     color: Theme.text
                 }
 
                 BarText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "Yeni bildirim yok"
-                    font.pixelSize: root.fs - 3
-                    weight: root.wt
+                    text: Notifs.dnd ? "Rahatsız etme açık, yalnızca acil olanlar görünür" : "Yeni bildirimler burada toplanır"
+                    font.pixelSize: root.fs - 4
+                    weight: 500
                     color: Theme.dim
                 }
             }
         }
 
         Flickable {
-            anchors.fill: parent
-            visible: Notifs.history.length > 0
+            id: flick
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(list.implicitHeight, 560)
+            visible: root.count > 0
             clip: true
             contentHeight: list.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -131,153 +181,300 @@ Menu {
             Column {
                 id: list
 
-                width: parent.width
-                spacing: 14
+                width: flick.width
+                spacing: 8
 
                 Repeater {
                     model: root.groups
 
-                    delegate: Column {
+                    delegate: Rectangle {
                         id: group
 
                         required property var modelData
-                        required property int index
 
                         readonly property bool open: root.expanded[modelData.app] === true
                         readonly property int extra: modelData.items.length - 1
+                        readonly property var first: modelData.items[0]
 
                         width: list.width
-                        spacing: 6
+                        implicitHeight: gcol.implicitHeight + 8
+                        height: implicitHeight
+                        radius: 12
+                        color: Qt.alpha(Theme.ground, 0.45)
+                        border.width: 1
+                        border.color: Theme.edge
+                        clip: true
 
-                        Item {
-                            width: parent.width
-                            height: 22
-
-                            Caption {
-                                id: groupName
-                                anchors.left: parent.left
-                                anchors.leftMargin: 2
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: group.modelData.app === "Bildirim" ? "BİLDİRİM" : group.modelData.app.toUpperCase()
-                            }
-
-                            Tag {
-                                visible: group.extra > 0
-                                anchors.left: groupName.right
-                                anchors.leftMargin: 8
-                                anchors.verticalCenter: parent.verticalCenter
-                                implicitHeight: 20
-                                text: group.open ? "daralt" : `+${group.extra} daha`
-                                tone: Theme.blue
-                                accent: true
-                                clickable: true
-                                onClicked: root.toggleGroup(group.modelData.app)
-                            }
-
-                            Tag {
-                                anchors.right: parent.right
-                                anchors.rightMargin: group.index === 0 ? tools.width + 8 : 0
-                                anchors.verticalCenter: parent.verticalCenter
-                                implicitHeight: 20
-                                text: "temizle"
-                                tone: Theme.dim
-                                clickable: true
-                                onClicked: root.clearGroup(group.modelData.items)
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: 220
+                                easing.type: Easing.OutCubic
                             }
                         }
 
-                        Item {
-                            width: parent.width
-                            height: stack.height + (!group.open && group.extra > 0 ? Math.min(group.extra, 2) * 5 : 0)
+                        Column {
+                            id: gcol
 
-                            Repeater {
-                                model: !group.open ? Math.min(group.extra, 2) : 0
+                            x: 4
+                            y: 4
+                            width: parent.width - 8
+
+                            Item {
+                                width: parent.width
+                                height: 34
+
+                                NotifCard.Avatar {
+                                    id: groupIcon
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    size: 20
+                                    corner: 6
+                                    app: group.modelData.app
+                                    rawIcon: group.first?.appIcon ?? ""
+                                    entry: group.first?.desktopEntry ?? ""
+                                }
+
+                                BarText {
+                                    id: groupName
+                                    anchors.left: groupIcon.right
+                                    anchors.leftMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, parent.width - 200)
+                                    text: group.modelData.app
+                                    elide: Text.ElideRight
+                                    font.pixelSize: root.fs - 2
+                                    weight: 620
+                                    color: Theme.text
+                                }
 
                                 Rectangle {
-                                    required property int index
+                                    visible: group.extra > 0
+                                    anchors.left: groupName.right
+                                    anchors.leftMargin: 8
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    implicitWidth: Math.max(18, countText.implicitWidth + 10)
+                                    implicitHeight: 18
+                                    radius: 9
+                                    color: Theme.selRaised
 
-                                    x: (index + 1) * 8
-                                    y: stack.height - Theme.radiusLg + (index + 1) * 5
-                                    z: -index - 1
-                                    width: parent.width - (index + 1) * 16
-                                    height: Theme.radiusLg + 1
-                                    radius: Theme.radiusLg
-                                    color: Theme.raised
-                                    border.width: 1
-                                    border.color: Theme.edge
-                                    opacity: 1 - index * 0.35
-                                }
-                            }
-
-                            Column {
-                                id: stack
-
-                                width: parent.width
-                                spacing: 6
-
-                                Repeater {
-                                    model: group.open ? group.modelData.items : group.modelData.items.slice(0, 1)
-
-                                    delegate: NotifCard {
-                                        id: card
-
-                                        required property var modelData
-
-                                        width: stack.width
-                                        notif: modelData
-                                        showAge: true
-                                        showApp: false
-                                        onDismissed: card.modelData.dismiss()
+                                    BarText {
+                                        id: countText
+                                        anchors.centerIn: parent
+                                        text: group.modelData.items.length
+                                        font.pixelSize: root.fs - 5
+                                        weight: 650
+                                        color: Theme.text
                                     }
                                 }
+
+                                Row {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 14
+
+                                    TextLink {
+                                        visible: group.extra > 0
+                                        text: group.open ? "Daralt" : `+${group.extra} daha`
+                                        tone: Theme.bright
+                                        onClicked: root.toggleGroup(group.modelData.app)
+                                    }
+
+                                    TextLink {
+                                        text: "Temizle"
+                                        tone: Theme.dim
+                                        hoverTone: Theme.hot
+                                        onClicked: root.clearGroup(group.modelData.items)
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    height: 1
+                                    color: Qt.alpha(Theme.edge, 0.8)
+                                }
                             }
 
-                            MouseArea {
-                                visible: !group.open && group.extra > 0
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                height: Math.min(group.extra, 2) * 5 + 2
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.toggleGroup(group.modelData.app)
+                            Repeater {
+                                id: cards
+
+                                model: group.open ? group.modelData.items : group.modelData.items.slice(0, 1)
+
+                                delegate: NotifCard {
+                                    id: card
+
+                                    required property var modelData
+                                    required property int index
+
+                                    width: gcol.width
+                                    notif: modelData
+                                    flat: true
+                                    showAge: true
+                                    showApp: false
+                                    last: card.index === cards.count - 1
+                                    onDismissed: card.modelData.dismiss()
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
 
-    Rectangle {
-        Layout.fillWidth: true
-        visible: Notifs.dnd
-        implicitHeight: 34
-        radius: Theme.radiusLg
-        color: Qt.alpha(Theme.warm, 0.08)
-        border.width: 1
-        border.color: Qt.alpha(Theme.warm, 0.25)
-
-        Row {
-            anchors.left: parent.left
-            anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 9
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 52
+            radius: 12
+            color: Qt.alpha(Theme.ground, 0.45)
+            border.width: 1
+            border.color: Theme.edge
 
             Rectangle {
+                anchors.fill: parent
+                anchors.margins: 4
+                radius: 8
+                color: dndMa.containsMouse ? Theme.hoverRaised : Qt.alpha(Theme.hoverRaised, 0)
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 140
+                    }
+                }
+            }
+
+            Rectangle {
+                id: dndIcon
+                anchors.left: parent.left
+                anchors.leftMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                width: 6
-                height: 6
-                radius: 3
-                color: Theme.warm
+                width: 26
+                height: 26
+                radius: 7
+                color: Notifs.dnd ? Qt.alpha(Theme.bright, 0.14) : Theme.selRaised
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 140
+                    }
+                }
+
+                BarText {
+                    anchors.centerIn: parent
+                    text: String.fromCodePoint(0xF0594)
+                    font.pixelSize: root.fs - 1
+                    color: Notifs.dnd ? Theme.bright : Theme.text
+                }
+            }
+
+            Column {
+                anchors.left: dndIcon.right
+                anchors.leftMargin: 10
+                anchors.right: dndToggle.left
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 1
+
+                BarText {
+                    text: "Rahatsız etme"
+                    font.pixelSize: root.fs - 2
+                    weight: 560
+                    color: Theme.text
+                }
+
+                BarText {
+                    width: parent.width
+                    text: Notifs.dnd ? "Yalnızca acil bildirimler gösterilir" : "Tüm bildirimler gösterilir"
+                    elide: Text.ElideRight
+                    font.pixelSize: root.fs - 4
+                    weight: 500
+                    color: Theme.dim
+                }
+            }
+
+            MouseArea {
+                id: dndMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Notifs.setDnd(!Notifs.dnd)
+            }
+
+            Toggle {
+                id: dndToggle
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                on: Notifs.dnd
+                onToggled: Notifs.setDnd(!Notifs.dnd)
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.count > 0
+            implicitHeight: 34
+            radius: 10
+            color: clearMa.containsMouse ? Qt.alpha(Theme.hot, 0.1) : Qt.alpha(Theme.hot, 0)
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 140
+                }
             }
 
             BarText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Rahatsız etme açık  ·  sadece acil olanlar görünür"
+                anchors.centerIn: parent
+                text: `${String.fromCodePoint(0xF0A7A)}  Tümünü temizle`
                 font.pixelSize: root.fs - 3
                 weight: 600
-                color: Theme.warm
+                color: clearMa.containsMouse ? Theme.hot : Theme.dim
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 140
+                    }
+                }
             }
+
+            MouseArea {
+                id: clearMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Notifs.clearAll()
+            }
+        }
+    }
+
+    component TextLink: BarText {
+        id: link
+
+        property color tone: Theme.bright
+        property color hoverTone: Theme.dim
+        signal clicked
+
+        font.pixelSize: Theme.menuSize - 4
+        weight: 650
+        color: linkMa.containsMouse ? link.hoverTone : link.tone
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 140
+            }
+        }
+
+        MouseArea {
+            id: linkMa
+            anchors.fill: parent
+            anchors.margins: -6
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: link.clicked()
         }
     }
 }

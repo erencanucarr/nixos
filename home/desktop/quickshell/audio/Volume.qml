@@ -46,7 +46,7 @@ BarModule {
         visible: root.micMuted || AudioNodes.recorders.length > 0
         anchors.verticalCenter: parent.verticalCenter
         text: root.micMuted ? Glyph.micOff : Glyph.mic
-        color: root.micMuted ? Theme.hot : Theme.warm
+        color: root.micMuted ? Theme.hot : Theme.bright
         font.pixelSize: Theme.size + 1
     }
 

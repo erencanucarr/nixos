@@ -8,6 +8,7 @@ BarModule {
     required property string screenName
 
     readonly property bool open: Panels.popup === `tailscale@${root.screenName}`
+    readonly property bool exiting: TailscaleData.running && TailscaleData.exitNode !== ""
 
     selected: open
     onClicked: button => {
@@ -18,17 +19,59 @@ BarModule {
     }
 
     TailscaleIcon {
+        id: icon
+
         anchors.verticalCenter: parent.verticalCenter
         lit: TailscaleData.running
-        color: TailscaleData.running ? Theme.text : Theme.dim
+        color: TailscaleData.running ? (root.hovered || root.open ? Theme.bright : Theme.text) : Theme.dim
+
+        SequentialAnimation on opacity {
+            running: TailscaleData.busy
+            loops: Animation.Infinite
+            onStopped: icon.opacity = 1
+            NumberAnimation {
+                to: 0.4
+                duration: 600
+                easing.type: Easing.InOutSine
+            }
+            NumberAnimation {
+                to: 1
+                duration: 600
+                easing.type: Easing.InOutSine
+            }
+        }
     }
 
-    BarText {
-        visible: TailscaleData.running && TailscaleData.exitNode !== ""
+    Rectangle {
+        visible: root.exiting
         anchors.verticalCenter: parent.verticalCenter
-        text: TailscaleData.exitNode
-        color: Theme.warm
-        font.pixelSize: Theme.small
+        implicitWidth: exitRow.implicitWidth + 10
+        implicitHeight: 16
+        radius: 5
+        color: Qt.alpha(Theme.bright, 0.08)
+        border.width: 1
+        border.color: Qt.alpha(Theme.bright, 0.1)
+
+        Row {
+            id: exitRow
+            anchors.centerIn: parent
+            spacing: 3
+
+            BarText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: String.fromCodePoint(0xF0054)
+                font.pixelSize: Theme.small - 1
+                color: Theme.bright
+            }
+
+            BarText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: TailscaleData.exitNode
+                font.pixelSize: Theme.small
+                weight: 600
+                color: Theme.bright
+            }
+        }
     }
 
     LazyLoader {

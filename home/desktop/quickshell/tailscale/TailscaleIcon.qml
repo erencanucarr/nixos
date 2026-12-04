@@ -24,6 +24,18 @@ Grid {
             radius: root.dot / 2
             color: root.color
             opacity: root.lit && strong ? 1 : 0.3
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 220
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: 220
+                }
+            }
         }
     }
 }

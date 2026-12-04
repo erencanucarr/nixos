@@ -24,13 +24,20 @@ BarModule {
         text: Notifs.dnd ? Glyph.bellOff : root.count > 0 ? Glyph.bellBadge : Glyph.bell
         color: Notifs.dnd ? Theme.bright : root.count > 0 ? Theme.text : Theme.dim
         font.pixelSize: Theme.size + 1
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 140
+            }
+        }
     }
 
     BarText {
         visible: root.count > 0 && !Notifs.dnd
         anchors.verticalCenter: parent.verticalCenter
         text: root.count
-        color: Theme.text
+        weight: 600
+        color: root.open ? Theme.bright : Theme.text
     }
 
     LazyLoader {

@@ -16,7 +16,7 @@ BarModule {
     BarText {
         anchors.verticalCenter: parent.verticalCenter
         text: Glyph.clipboard
-        color: root.open ? Theme.bright : ClipData.config.paused ? Theme.warm : Theme.text
+        color: root.open ? Theme.bright : ClipData.config.paused ? Theme.dim : Theme.text
         font.pixelSize: Theme.size + 1
     }
 
