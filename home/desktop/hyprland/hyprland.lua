@@ -45,7 +45,7 @@ hl.config({
   general = {
     border_size = 1,
     gaps_in = 4,
-    gaps_out = 8,
+    gaps_out = 0,
     col = {
       active_border = focus,
       inactive_border = line,
