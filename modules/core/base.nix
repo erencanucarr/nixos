@@ -62,6 +62,7 @@
     pciutils
     usbutils
     unzip
+    opencode
     unstable.claude-code
   ];
 }
